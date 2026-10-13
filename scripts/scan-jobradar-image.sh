@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks that the jobradar demo image holds no personal data.
 #
-#   scripts/scan-jobradar-image.sh [image] [real-cv.tex]
+#   bash scripts/scan-jobradar-image.sh [image] [real-cv.tex]
 #
 # 1. Files: the image must be the distroless base plus exactly /jobradar and
 #    /labcheck (no .db, .pdf, .tex, config or notes files).

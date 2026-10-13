@@ -19,4 +19,4 @@ for path in /jobs/1/status /jobs/1/notes /jobs/1/tailor /refresh; do
   code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -d status=rejected "http://localhost:8083$path")
   [ "$code" -ge 400 ] || { echo "POST $path answered $code"; exit 1; }
 done
-scripts/scan-jobradar-image.sh
+bash scripts/scan-jobradar-image.sh

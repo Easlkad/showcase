@@ -188,7 +188,7 @@ its tests, and adds `labcheck` from this repository for `-healthcheck` and
 `-netcheck`, so jobradar carries no showcase code.
 
 ```sh
-scripts/scan-jobradar-image.sh      # in WSL, after a build
+bash scripts/scan-jobradar-image.sh # in WSL, after a build
 node scripts/check-jobradar.mjs     # browser check, stack running
 ```
 
