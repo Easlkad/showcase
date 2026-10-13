@@ -1,10 +1,11 @@
 # Build from the repository root:
-#   docker build -f cmd/impactdemo/Dockerfile .
-FROM golang:1.24-alpine AS build
+#   docker build --build-context conveyor=../conveyor -f cmd/impactdemo/Dockerfile .
+FROM golang:1.27.2-alpine AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-trimpath
 # git is needed by the tests (they fetch from local repositories).
 RUN apk add --no-cache git
+COPY --from=conveyor . /conveyor
 COPY . .
 ARG SOURCE_COMMIT=dev
 RUN go vet ./... && go test ./... \

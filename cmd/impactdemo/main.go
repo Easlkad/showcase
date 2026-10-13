@@ -18,6 +18,7 @@ import (
 	"github.com/Easlkad/showcase/internal/health"
 	"github.com/Easlkad/showcase/internal/impactdemo"
 	"github.com/Easlkad/showcase/internal/netcheck"
+	"github.com/Easlkad/showcase/internal/queuedemo"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -56,6 +57,24 @@ func main() {
 		WorkDir: *workDir,
 		Logger:  logger,
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if url := os.Getenv("DATABASE_URL"); url != "" {
+		connectCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		pool, err := queuedemo.Open(connectCtx, url)
+		cancel()
+		if err != nil {
+			logger.Error("database", "err", err)
+			os.Exit(1)
+		}
+		defer pool.Close()
+		q, err := impactdemo.NewConveyorQueue(ctx, pool, svc)
+		if err != nil {
+			logger.Error("queue", "err", err)
+			os.Exit(1)
+		}
+		svc.Durable = q
+	}
 	handler, err := impactdemo.NewHandler(svc, impactdemo.WebConfig{
 		Version:        version,
 		SiteURL:        *siteURL,
@@ -68,9 +87,8 @@ func main() {
 		os.Exit(1)
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	go svc.Run(ctx)
+	workerDone := make(chan struct{})
+	go func() { defer close(workerDone); svc.Run(ctx) }()
 	for _, e := range impactdemo.Examples {
 		if _, _, err := svc.Submit(e.Target); err != nil {
 			logger.Warn("example not queued", "example", e.Slug, "err", err)
@@ -98,6 +116,9 @@ func main() {
 		logger.Error("server stopped", "err", err)
 		os.Exit(1)
 	case <-ctx.Done():
+	case <-workerDone:
+		logger.Error("analysis worker stopped; shutting down HTTP")
+		stop()
 	}
 	logger.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -105,6 +126,7 @@ func main() {
 	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		logger.Error("shutdown", "err", err)
 	}
+	<-workerDone
 }
 
 func proxyEnv() []string {

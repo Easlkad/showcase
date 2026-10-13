@@ -38,11 +38,13 @@ var ErrBusy = errInput("The demo is busy with other analyses right now. Try agai
 
 // Service resolves requests, queues analyses and runs them one at a time.
 type Service struct {
-	GitHub *GitHub
-	Git    *Git
-	Impact *Impact
-	Store  *Store
-	Limits Limits
+	// Durable replaces the in-memory queue when Postgres is configured.
+	Durable AnalysisQueue
+	GitHub  *GitHub
+	Git     *Git
+	Impact  *Impact
+	Store   *Store
+	Limits  Limits
 	// WorkDir holds the fetched repositories while they are analyzed. On a
 	// tmpfs in production; emptied on start.
 	WorkDir string
@@ -58,6 +60,13 @@ type Service struct {
 	seq      int
 	resolved map[Request]resolved
 	apiSlots chan struct{}
+}
+
+// AnalysisQueue persists submissions and exposes their status after restarts.
+type AnalysisQueue interface {
+	Submit(Target) (string, bool, error)
+	Job(string) (Job, bool)
+	Run(context.Context)
 }
 
 type resolved struct {
@@ -133,6 +142,9 @@ func (s *Service) Submit(t Target) (id string, created bool, err error) {
 	if _, err := s.Store.Get(id); err == nil {
 		return id, false, nil
 	}
+	if s.Durable != nil {
+		return s.Durable.Submit(t)
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -154,6 +166,9 @@ func (s *Service) Submit(t Target) (id string, created bool, err error) {
 // recently failed.
 func (s *Service) Job(id string) (Job, bool) {
 	s.init()
+	if s.Durable != nil {
+		return s.Durable.Job(id)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	j, ok := s.jobs[id]
@@ -176,6 +191,10 @@ func (s *Service) Run(ctx context.Context) {
 	s.init()
 	if s.WorkDir != "" {
 		cleanDir(s.WorkDir)
+	}
+	if s.Durable != nil {
+		s.Durable.Run(ctx)
+		return
 	}
 	for {
 		select {
@@ -240,6 +259,10 @@ func (s *Service) forgetOld() {
 
 func (s *Service) analyze(ctx context.Context, j *Job) ([]byte, error) {
 	dir := filepath.Join(s.WorkDir, j.ID)
+	return s.analyzeAt(ctx, j, dir)
+}
+
+func (s *Service) analyzeAt(ctx context.Context, j *Job, dir string) ([]byte, error) {
 	defer os.RemoveAll(dir)
 
 	s.setState(j, StateFetching)

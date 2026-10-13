@@ -1,10 +1,11 @@
-# Build: standard library only, so no module downloads are needed.
-FROM golang:1.24-alpine AS build
+# Build: docker build --build-context conveyor=../conveyor .
+FROM golang:1.27.2-alpine AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-trimpath
+COPY --from=conveyor . /conveyor
 COPY . .
 ARG SOURCE_COMMIT=dev
-RUN go vet ./... && go test ./... \
+RUN go vet . ./internal/site/... && go test ./internal/site/... \
  && go build -ldflags="-s -w -X main.version=${SOURCE_COMMIT}" -o /out/showcase .
 
 # Run: no shell, no package manager, non-root.
