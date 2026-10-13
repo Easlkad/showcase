@@ -26,7 +26,7 @@ nginx standing in for Traefik:
 
 ```sh
 docker compose -f compose.yaml -f compose.local.yaml up --build
-# site :8080, impact :8081, conveyor dashboard :8082
+# site :8080, impact :8081, conveyor dashboard :8082, jobradar demo :8083
 ```
 
 ## Network isolation
@@ -172,10 +172,41 @@ from the Dockerfiles. Run `go mod tidy` and verification again. No queue or
 dashboard behavior needs to change. Local `replace` builds cannot be deployed
 from the showcase GitHub checkout alone.
 
+## jobradar demo
+
+jobradar (a private repository, checked out next to this one as
+`../jobradar`) has a `demo` command: its own UI, read-only, on a fictional
+dataset embedded in the binary. Postings, candidate and results are frozen;
+eligibility, fit scores and two tailored CVs were produced once by its real
+pipeline. The container makes no LLM calls, fetches nothing, has no volume
+and writes nothing; it sits on the internal `lab` network only (64 MB,
+0.25 CPU).
+
+`cmd/jobradardemo/Dockerfile` copies only jobradar's `go.mod`, `go.sum`,
+`cmd/` and `internal/` (never its `data/`, configs, binaries or notes), runs
+its tests, and adds `labcheck` from this repository for `-healthcheck` and
+`-netcheck`, so jobradar carries no showcase code.
+
+```sh
+scripts/scan-jobradar-image.sh      # in WSL, after a build
+node scripts/check-jobradar.mjs     # browser check, stack running
+```
+
+The scan requires the image to be the distroless base plus exactly the two
+binaries, finds no local paths or real e-mail addresses in them, and, when
+`../jobradar/data/cv.tex` exists, checks that its name, e-mail addresses
+and first bullets appear nowhere in the image (without printing them).
+`verify.sh` runs it together with the jobradar isolation probe and checks
+that write requests are refused.
+
 ## Deploy
 
-`compose.yaml` describes the five services with their limits (CPU, memory,
+`compose.yaml` describes the six services with their limits (CPU, memory,
 pids), read-only root filesystems, dropped capabilities and networks.
 Traffic arrives through a Cloudflare Tunnel and Traefik.
-The dashboard domain is `conveyor.easlkad.live`, routed to `conveyor:8080`.
+The dashboard domain is `conveyor.easlkad.live`, routed to `conveyor:8080`;
+the jobradar demo is `jobradar.easlkad.live`, routed to `jobradar:8080`.
+Because jobradar is private, its build context must be provided at deploy
+time (for example a deploy key or an image built elsewhere); that choice is
+still open.
 Repository publication, push and server deployment are handled by the owner.

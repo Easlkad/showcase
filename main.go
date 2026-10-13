@@ -49,6 +49,9 @@ func serve(addr string, logger *slog.Logger) error {
 	if u := os.Getenv("CONVEYOR_URL"); u != "" {
 		cfg.DemoURLs["conveyor"] = u
 	}
+	if u := os.Getenv("JOBRADAR_URL"); u != "" {
+		cfg.DemoURLs["jobradar"] = u
+	}
 	handler, err := site.New(cfg)
 	if err != nil {
 		return err

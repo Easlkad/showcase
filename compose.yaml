@@ -1,4 +1,4 @@
-# The whole showcase: site, impact, conveyor, dedicated Postgres and egress, with
+# The whole showcase: site, impact, conveyor, jobradar, dedicated Postgres and egress, with
 # their limits and networks. Locally, add compose.local.yaml for an edge
 # proxy that publishes ports (internal networks cannot publish any).
 #
@@ -63,6 +63,23 @@ services:
     pids_limit: 64
     depends_on:
       postgres: { condition: service_healthy }
+
+  # jobradar's read-only demo: fictional dataset embedded in the binary,
+  # in-memory database, no LLM, no fetching, nothing written. Needs no
+  # network beyond the lab, no volume and no tmpfs.
+  jobradar:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: cmd/jobradardemo/Dockerfile
+      additional_contexts: { conveyor: ../conveyor, jobradar: ../jobradar }
+    networks: [lab]
+    environment:
+      SITE_URL: ${SITE_URL:-https://lab.easlkad.live}
+      GOMEMLIMIT: 48MiB
+    mem_limit: 64m
+    cpus: 0.25
+    pids_limit: 64
 
   postgres:
     <<: *hardening

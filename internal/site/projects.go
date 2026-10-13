@@ -67,19 +67,22 @@ var projects = []Project{
 	{
 		Slug:    "jobradar",
 		Name:    "jobradar",
-		Tagline: "Finds remote Go jobs I can apply to from Türkiye and explains the fit.",
-		Status:  StatusSoon,
+		Tagline: "Finds remote Go and backend jobs I can apply to from Türkiye and explains the fit.",
+		Status:  StatusLive,
 		Stack:   []string{"Go", "SQLite", "html/template", "htmx"},
 		Story: []string{
 			"Remote job boards are full of postings that are only open to one country. jobradar collects postings from 65+ company boards and public feeds, keeps the remote ones that match a profile, and decides for each one whether it can be applied to from Türkiye, showing the reason.",
 			"Cheap rules come first: they decide about 97% of postings for free, and only the unclear rest goes to an LLM. Fit against the CV is scored 0 to 100 with matched and missing skills, and a tailored one-page CV and cover letter draft is one click away.",
-			"It never applies, logs in or scrapes: it only reads public APIs and feeds. The demo here will use synthetic postings and a synthetic person with precomputed results, so no live LLM calls and no personal data.",
+			"It never applies, logs in or scrapes: it only reads public APIs and feeds.",
+			"The demo here is jobradar itself in a read-only mode, on fictional postings and a fictional candidate. Eligibility, fit scores and two tailored CVs were produced once by its real pipeline and frozen into the binary, so the page makes no LLM calls, fetches nothing and holds no personal data.",
 		},
 		Highlights: []string{
 			"Rules first, LLM only for the hard ~3%",
 			"Every eligibility decision shows its reason",
 			"Fit scores are batched and cached",
+			"Live demo: browse the matches, the reasons and a tailored CV with every change listed",
 		},
+		DemoURL: "https://jobradar.easlkad.live",
 	},
 	{
 		Slug:    "showcase",

@@ -12,3 +12,11 @@ docker run --rm --network showcase-lab \
 python3 scripts/check-crash.py
 docker compose -f compose.yaml -f compose.local.yaml exec -T conveyor /conveyordemo -netcheck
 docker compose -f compose.yaml -f compose.local.yaml exec -T impact impactdemo -netcheck
+docker compose -f compose.yaml -f compose.local.yaml exec -T jobradar /labcheck -netcheck
+# jobradar demo: read-only through the edge, and no personal data in the image.
+curl -fsS http://localhost:8083/ | grep -q 'Read-only demo'
+for path in /jobs/1/status /jobs/1/notes /jobs/1/tailor /refresh; do
+  code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -d status=rejected "http://localhost:8083$path")
+  [ "$code" -ge 400 ] || { echo "POST $path answered $code"; exit 1; }
+done
+scripts/scan-jobradar-image.sh
