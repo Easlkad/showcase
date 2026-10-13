@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -13,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Easlkad/showcase/internal/health"
 	"github.com/Easlkad/showcase/internal/netcheck"
 	"github.com/Easlkad/showcase/internal/site"
 )
@@ -28,7 +28,7 @@ func main() {
 
 	switch {
 	case *healthcheck:
-		os.Exit(probe(*addr))
+		os.Exit(health.Probe(*addr, os.Stderr))
 	case *isolation:
 		os.Exit(netcheck.Run(os.Stdout, flag.Args()))
 	}
@@ -41,7 +41,11 @@ func main() {
 }
 
 func serve(addr string, logger *slog.Logger) error {
-	handler, err := site.New(site.Config{Version: version, Logger: logger})
+	cfg := site.Config{Version: version, Logger: logger}
+	if u := os.Getenv("IMPACT_URL"); u != "" {
+		cfg.DemoURLs = map[string]string{"impact": u}
+	}
+	handler, err := site.New(cfg)
 	if err != nil {
 		return err
 	}
@@ -81,26 +85,6 @@ func serve(addr string, logger *slog.Logger) error {
 		return err
 	}
 	return nil
-}
-
-// probe returns 0 when the server listening on addr answers /healthz with 200.
-func probe(addr string) int {
-	host := addr
-	if len(host) > 0 && host[0] == ':' {
-		host = "127.0.0.1" + host
-	}
-	client := http.Client{Timeout: 2 * time.Second}
-	resp, err := client.Get("http://" + host + "/healthz")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		fmt.Fprintln(os.Stderr, "status", resp.StatusCode)
-		return 1
-	}
-	return 0
 }
 
 func envOr(key, fallback string) string {

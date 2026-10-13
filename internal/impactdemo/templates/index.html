@@ -1,0 +1,50 @@
+{{define "content"}}
+<section class="intro">
+  <h1>What does this pull request really affect?</h1>
+  <p>Paste a GitHub pull request from any public Go repository. <a href="https://github.com/Easlkad/impact">impact</a> finds the functions it changes, every function that calls them, the HTTP endpoints, goroutine workers and tests they reach, and a risk score that explains itself.</p>
+</section>
+
+<form class="analyze" method="post" action="/analyze">
+  <label for="url">Pull request, compare or repository link</label>
+  <div class="row">
+    <input id="url" name="url" type="text" inputmode="url" autocomplete="off" spellcheck="false" required
+      placeholder="https://github.com/owner/repo/pull/123" value="{{.Form.URL}}">
+    <button type="submit">Analyze</button>
+  </div>
+  <details{{if or .Form.Base .Form.Head}} open{{end}}>
+    <summary>Compare two commits instead</summary>
+    <p class="muted">With a repository link, give a base and a head: branches, tags or commit hashes.</p>
+    <div class="row">
+      <input name="base" type="text" autocomplete="off" spellcheck="false" placeholder="base, e.g. v1.2.0" value="{{.Form.Base}}">
+      <input name="head" type="text" autocomplete="off" spellcheck="false" placeholder="head, e.g. main" value="{{.Form.Head}}">
+    </div>
+  </details>
+  {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+</form>
+
+{{if .Examples}}
+<h2 class="section">Or open an example</h2>
+<div class="grid">
+{{range .Examples}}
+  <form class="card example" method="post" action="/analyze">
+    <input type="hidden" name="example" value="{{.Slug}}">
+    <h3>{{.Title}}</h3>
+    <p class="muted mono">{{.Target.Owner}}/{{.Target.Repo}}{{if .Target.PR}} #{{.Target.PR}}{{end}}</p>
+    <p>{{.Description}}</p>
+    <button type="submit">Open report</button>
+  </form>
+{{end}}
+</div>
+{{end}}
+
+<section class="how">
+  <h2 class="section">How it works</h2>
+  <ol>
+    <li>The GitHub API pins the pull request to two commits: its merge base and its head.</li>
+    <li>Only those two commits are downloaded: no history, nothing written out as files, nothing executed.</li>
+    <li><code>impact analyze</code> parses the Go code of both, diffs the functions and walks the call graph.</li>
+    <li>The report gets a permanent link. The same commits always give the same report, so it is cached.</li>
+  </ol>
+  <p class="muted">Limits keep the demo fair on a home server: up to 5,000 Go files, about a minute per analysis, one analysis at a time and a few new analyses per visitor every ten minutes.</p>
+</section>
+{{end}}

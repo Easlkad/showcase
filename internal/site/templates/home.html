@@ -13,7 +13,7 @@
     </header>
     <p>{{.Tagline}}</p>
     <ul class="stack">{{range .Stack}}<li>{{.}}</li>{{end}}</ul>
-    <a class="more" href="/projects/{{.Slug}}">Read the story →</a>
+    <p class="more"><a href="/projects/{{.Slug}}">Read the story →</a>{{if .DemoURL}} · <a href="{{.DemoURL}}">Try it live →</a>{{end}}</p>
   </article>
 {{end}}
 </section>

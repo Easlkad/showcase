@@ -1,0 +1,29 @@
+{{define "head"}}<noscript><meta http-equiv="refresh" content="2"></noscript>{{end}}
+{{define "content"}}
+<section class="job">
+  <p class="back"><a href="/">← new analysis</a></p>
+  <h1 class="mono">{{.Job.Target.Owner}}/{{.Job.Target.Repo}}{{if .Job.Target.PR}} #{{.Job.Target.PR}}{{end}}</h1>
+  {{with .Job.Target.Title}}<p class="lead">{{.}}</p>{{end}}
+  {{template "progress" .}}
+</section>
+{{end}}
+
+{{define "progress"}}
+{{with .Job}}
+{{if eq .State "failed"}}
+<div class="progress failed" role="alert">
+  <p>{{.Error}}</p>
+  <p><a href="/">Try again</a></p>
+</div>
+{{else}}
+<div class="progress" hx-get="/r/{{.ID}}/status" hx-trigger="every 1s" hx-swap="outerHTML" aria-live="polite">
+  <ol class="steps">
+    <li class="{{if eq .State "queued"}}now{{else}}done{{end}}">Queued{{if and (eq .State "queued") .Position}} ({{.Position}} ahead){{end}}</li>
+    <li class="{{if eq .State "fetching"}}now{{else if eq .State "analyzing"}}done{{end}}">Downloading two commits</li>
+    <li class="{{if eq .State "analyzing"}}now{{end}}">Analyzing the call graph</li>
+  </ol>
+  <p class="muted">This page updates by itself. Most analyses take a few seconds.</p>
+</div>
+{{end}}
+{{end}}
+{{end}}

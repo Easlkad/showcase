@@ -1,0 +1,13 @@
+{{define "content"}}
+{{with .Record}}
+<section class="job">
+  <p class="back"><a href="/">← new analysis</a></p>
+  <h1 class="mono">{{.Target.Owner}}/{{.Target.Repo}}{{if .Target.PR}} #{{.Target.PR}}{{end}}</h1>
+  {{with .Target.Title}}<p class="lead">{{.}}</p>{{end}}
+  <div class="progress failed" role="alert">
+    <p>{{.Error}}</p>
+    <p><a href="/">Try another pull request</a></p>
+  </div>
+</section>
+{{end}}
+{{end}}

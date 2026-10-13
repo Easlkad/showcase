@@ -1,0 +1,69 @@
+# The whole showcase: the site, the impact demo and the egress proxy, with
+# their limits and networks. Locally, add compose.local.yaml for an edge
+# proxy that publishes ports (internal networks cannot publish any).
+#
+#   docker compose -f compose.yaml -f compose.local.yaml up --build
+#
+# Network layout:
+#   lab     internal: no route to the internet, the host or the home network.
+#           Every service is here; the edge proxy (Traefik) joins it to route in.
+#   egress  normal bridge: only the egress proxy, which tunnels to github.com.
+name: showcase
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+services:
+  site:
+    <<: *hardening
+    build: { context: ., dockerfile: Dockerfile }
+    networks: [lab]
+    mem_limit: 64m
+    cpus: 0.25
+    pids_limit: 64
+
+  impact:
+    <<: *hardening
+    build: { context: ., dockerfile: cmd/impactdemo/Dockerfile }
+    networks: [lab]
+    environment:
+      HTTPS_PROXY: http://egress:3128
+      https_proxy: http://egress:3128
+      SITE_URL: ${SITE_URL:-https://lab.easlkad.live}
+      # Set by Cloudflare. Only trust it when all traffic comes through the tunnel.
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-CF-Connecting-IP}
+      # Optional, a fine-grained token with no permissions: 5000 API calls an hour instead of 60.
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      IMPACT_MEMLIMIT: 384MiB
+    volumes:
+      - impact-data:/data
+    tmpfs:
+      # Repositories being analyzed; the fetch watchdog stops at 150 MB.
+      - /tmp:size=320m,mode=1777
+    mem_limit: 768m
+    cpus: 1.0
+    pids_limit: 128
+    depends_on: [egress]
+
+  egress:
+    <<: *hardening
+    build: { context: ., dockerfile: cmd/egress/Dockerfile }
+    networks: [lab, egress]
+    environment:
+      EGRESS_ALLOW: github.com,api.github.com
+    mem_limit: 64m
+    cpus: 0.25
+    pids_limit: 64
+
+networks:
+  lab:
+    name: showcase-lab
+    internal: true
+  egress:
+    name: showcase-egress
+
+volumes:
+  impact-data:

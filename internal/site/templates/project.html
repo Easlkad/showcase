@@ -20,7 +20,7 @@
 
   <p class="links">
     {{if .RepoURL}}<a class="button" href="{{.RepoURL}}">Source on GitHub</a>{{else}}<span class="muted">Source is private.</span>{{end}}
-    {{if and .DemoURL (ne .Status "live")}}<a class="button" href="{{.DemoURL}}">Try the demo</a>{{end}}
+    {{if .DemoURL}}<a class="button" href="{{.DemoURL}}">Try the live demo</a>{{end}}
     {{if eq .Status "demo soon"}}<span class="muted">Live demo coming to this site.</span>{{end}}
   </p>
 </article>

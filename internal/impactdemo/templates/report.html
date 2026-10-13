@@ -1,0 +1,125 @@
+{{define "content"}}
+{{$t := .Record.Target}}
+{{with .Report}}
+<article class="report">
+  <p class="back"><a href="/">← new analysis</a></p>
+  <header>
+    <h1 class="mono"><a href="{{.RepoURL}}">{{$t.Owner}}/{{$t.Repo}}</a>{{if $t.PR}} <a href="{{.PRURL}}">#{{$t.PR}}</a>{{end}}</h1>
+    {{with $t.Title}}<p class="lead">{{.}}</p>{{end}}
+    <p class="muted mono commits">
+      <a href="{{.BaseURL}}" title="merge base">{{short $t.Base}}</a>{{with $t.BaseRef}} ({{.}}){{end}}
+      → <a href="{{.HeadURL}}">{{short $t.Head}}</a>{{with $t.HeadRef}} ({{.}}){{end}}
+      · <a href="{{.CompareURL}}">diff</a>
+    </p>
+  </header>
+
+  <section class="scores">
+    {{template "score" (dict "Name" "Risk" "S" .R.Risk)}}
+    {{template "score" (dict "Name" "Confidence" "S" .R.Confidence)}}
+  </section>
+
+  <ul class="counts">
+    <li><b>{{.R.Summary.ChangedFiles}}</b> Go files</li>
+    <li><b>{{.R.Summary.Changed}}</b> changed functions</li>
+    <li><b>{{.R.Summary.DirectImpact}}</b> direct callers</li>
+    <li><b>{{.R.Summary.TransitiveImpact}}</b> transitive callers</li>
+    <li><b>{{.R.Summary.Endpoints}}</b> endpoints</li>
+    <li><b>{{.R.Summary.Workers}}</b> workers</li>
+    <li><b>{{.R.Summary.Tests}}</b> tests</li>
+    <li><b>{{.R.Summary.Packages}}</b> packages</li>
+  </ul>
+
+  {{if .Endpoints}}
+  <h2>HTTP endpoints reached</h2>
+  <table class="list">
+    <thead><tr><th>Route</th><th>Handler</th><th>Distance</th></tr></thead>
+    <tbody>
+    {{range .Endpoints}}
+      <tr>
+        <td class="mono"><span class="method">{{.Method}}</span> {{.Path}}</td>
+        <td>{{template "fn" .Handler}}</td>
+        <td>{{template "distance" .Handler.Distance}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{end}}
+
+  <h2>Changed functions</h2>
+  {{if .Changed}}
+  <ul class="fns">
+  {{range .Changed}}<li><span class="tag" data-change="{{.Change}}">{{.Change}}</span> {{template "fn" .}}</li>{{end}}
+  </ul>
+  {{else}}<p class="muted">No function changed: only package-level code (declarations, imports, comments) or non-Go files.</p>{{end}}
+
+  {{if .Direct}}
+  <h2>Direct callers <span class="muted">call a changed function</span></h2>
+  <ul class="fns">
+  {{range .Direct}}<li>{{template "fn" .}}{{template "via" .}}</li>{{end}}
+  </ul>
+  {{if .MoreDirect}}<p class="muted">… and {{.MoreDirect}} more in the <a href="/r/{{$.Record.ID}}/report.json">JSON report</a>.</p>{{end}}
+  {{end}}
+
+  {{if .Transitive}}
+  <h2>Transitive callers <span class="muted">reach a change through other functions</span></h2>
+  <ul class="fns">
+  {{range .Transitive}}<li>{{template "fn" .}} {{template "distance" .Distance}}{{template "via" .}}</li>{{end}}
+  </ul>
+  {{if .MoreTransitive}}<p class="muted">… and {{.MoreTransitive}} more in the <a href="/r/{{$.Record.ID}}/report.json">JSON report</a>.</p>{{end}}
+  {{end}}
+
+  {{if .Workers}}
+  <h2>Goroutine workers</h2>
+  <ul class="fns">
+  {{range .Workers}}<li><span class="tag">{{.Kind}}</span> {{template "fn" .Fn}} {{template "distance" .Fn.Distance}}</li>{{end}}
+  </ul>
+  {{end}}
+
+  {{if .Tests}}
+  <h2>Tests to run</h2>
+  <ul class="fns">
+  {{range .Tests}}<li><span class="tag">{{.Kind}}</span> {{template "fn" .Fn}} {{template "distance" .Fn.Distance}}</li>{{end}}
+  </ul>
+  {{if .MoreTests}}<p class="muted">… and {{.MoreTests}} more in the <a href="/r/{{$.Record.ID}}/report.json">JSON report</a>.</p>{{end}}
+  {{end}}
+
+  {{if .R.Packages}}
+  <h2>Packages</h2>
+  <table class="list">
+    <thead><tr><th>Package</th><th>Changed</th><th>Direct</th><th>Transitive</th></tr></thead>
+    <tbody>
+    {{range .R.Packages}}<tr><td class="mono">{{.ID}}</td><td>{{.Changed}}</td><td>{{.Direct}}</td><td>{{.Transitive}}</td></tr>{{end}}
+    </tbody>
+  </table>
+  {{end}}
+
+  {{if .R.Warnings}}
+  <h2>Warnings</h2>
+  <ul class="warnings">{{range .R.Warnings}}<li>{{.}}</li>{{end}}</ul>
+  {{end}}
+
+  <p class="links">
+    <a class="button" href="/r/{{$.Record.ID}}/report.json">Full JSON report</a>
+    <span class="muted">impact {{.R.Tool.Version}} · analyzed {{$.Record.Created.Format "2006-01-02 15:04 UTC"}}</span>
+  </p>
+</article>
+{{end}}
+{{end}}
+
+{{define "score"}}
+<div class="score card">
+  <p class="muted">{{.Name}}</p>
+  <p class="value"><b>{{.S.Value}}</b><span>/100</span> <span class="level" data-kind="{{.Name}}" data-level="{{.S.Level}}">{{.S.Level}}</span></p>
+  {{if .S.Factors}}
+  <ul class="factors">
+  {{range .S.Factors}}<li><span class="delta mono">{{signed .Delta}}</span> {{.Reason}}</li>{{end}}
+  </ul>
+  {{end}}
+</div>
+{{end}}
+
+{{define "fn"}}<a class="fn mono" href="{{.Link}}" title="{{.File}}:{{.Line}}">{{.Name}}</a> <span class="pkg muted mono">{{.Package}}</span>{{end}}
+
+{{define "via"}}{{if .Via}}<div class="via muted mono">via {{range $i, $n := .Via}}{{if $i}} → {{end}}{{$n}}{{end}}</div>{{end}}{{end}}
+
+{{define "distance"}}<span class="dist" title="calls between this function and the change">{{.}} {{if eq . 1}}hop{{else}}hops{{end}}</span>{{end}}

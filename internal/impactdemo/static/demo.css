@@ -1,0 +1,90 @@
+/* impact demo: builds on the shared style.css and its colour variables. */
+:root { --risk-low: var(--live); --risk-medium: var(--soon); --risk-high: #cf222e; }
+@media (prefers-color-scheme: dark) { :root { --risk-high: #ff7b72; } }
+
+.mono, code { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; }
+code { font-size: 0.9em; }
+h2.section { font-size: 1.15rem; margin: 32px 0 12px; }
+
+.analyze { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 20px; max-width: 760px; }
+.analyze label { font-weight: 600; display: block; margin-bottom: 8px; }
+.analyze .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.analyze input { flex: 1 1 240px; min-width: 0; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+.analyze input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.analyze details { margin-top: 12px; }
+.analyze summary { cursor: pointer; color: var(--muted); }
+.analyze details p { margin: 8px 0; font-size: 0.9rem; }
+button { font: inherit; cursor: pointer; color: var(--accent); background: transparent; border: 1px solid var(--accent); border-radius: 8px; padding: 6px 16px; }
+button:hover { background: var(--accent); color: var(--bg); }
+.analyze button { color: var(--bg); background: var(--accent); }
+.error { color: var(--risk-high); margin: 12px 0 0; }
+
+.example h3 { margin: 0; font-size: 1.05rem; }
+.example .mono { margin: 4px 0 0; font-size: 0.85rem; }
+.example button { align-self: flex-start; }
+
+.how { max-width: 720px; padding-bottom: 32px; }
+.how li { margin: 6px 0; }
+
+.job { max-width: 720px; padding: 8px 0 48px; }
+.job h1, .report h1 { font-size: 1.6rem; overflow-wrap: anywhere; }
+.progress { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; margin-top: 16px; }
+.progress.failed { border-color: var(--risk-high); }
+.steps { list-style: none; padding: 0; margin: 0 0 8px; }
+.steps li { padding: 4px 0 4px 28px; position: relative; color: var(--muted); }
+.steps li::before { content: "○"; position: absolute; left: 4px; }
+.steps li.now { color: var(--text); font-weight: 600; }
+.steps li.now::before { content: "◐"; color: var(--accent); animation: spin 1s linear infinite; display: inline-block; }
+.steps li.done::before { content: "●"; color: var(--live); }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .steps li.now::before { animation: none; } }
+
+.report { padding: 8px 0 48px; }
+.report header { display: block; }
+.report h2 { font-size: 1.1rem; margin: 32px 0 8px; }
+.report h2 .muted { font-weight: 400; font-size: 0.9rem; margin-left: 6px; }
+.commits { margin: 4px 0 0; font-size: 0.9rem; overflow-wrap: anywhere; }
+
+.scores { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 20px; }
+.score p { margin: 0; flex: none; }
+.score .value b { font-size: 2.2rem; }
+.score .value span { color: var(--muted); }
+.level { font-size: 0.8rem; border: 1px solid currentColor; border-radius: 999px; padding: 1px 10px; margin-left: 8px; vertical-align: middle; }
+.level[data-kind="Risk"][data-level="LOW"], .level[data-kind="Confidence"][data-level="HIGH"] { color: var(--risk-low); }
+.level[data-kind="Risk"][data-level="MODERATE"], .level[data-kind="Confidence"][data-level="MEDIUM"] { color: var(--risk-medium); }
+.level[data-kind="Risk"][data-level="HIGH"], .level[data-kind="Risk"][data-level="CRITICAL"], .level[data-kind="Confidence"][data-level="LOW"] { color: var(--risk-high); }
+.factors { list-style: none; padding: 0; margin: 12px 0 0; font-size: 0.9rem; }
+.factors li { padding: 3px 0; border-top: 1px solid var(--line); display: flex; gap: 10px; }
+.delta { min-width: 3em; text-align: right; color: var(--muted); }
+
+.counts { list-style: none; padding: 0; margin: 20px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.counts li { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 4px 12px; font-size: 0.9rem; color: var(--muted); }
+.counts b { color: var(--text); }
+
+.list { width: 100%; border-collapse: collapse; font-size: 0.9rem; display: block; overflow-x: auto; }
+.list th, .list td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.list th { color: var(--muted); font-weight: 500; }
+.method { color: var(--accent); font-weight: 600; }
+
+.fns { list-style: none; padding: 0; margin: 0; }
+.fns li { padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.fn { font-weight: 600; }
+.pkg, .dist { font-size: 0.8rem; }
+.dist { color: var(--muted); white-space: nowrap; }
+.via { font-size: 0.8rem; margin-top: 2px; }
+.tag { font-size: 0.75rem; border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; color: var(--muted); }
+.tag[data-change="added"] { color: var(--live); border-color: currentColor; }
+.tag[data-change="deleted"] { color: var(--risk-high); border-color: currentColor; }
+.tag[data-change="modified"] { color: var(--soon); border-color: currentColor; }
+.warnings { font-size: 0.9rem; color: var(--muted); }
+
+/* Long Go identifiers and import paths must wrap on phones instead of
+   widening the page. Grid and flex children need min-width: 0 for that. */
+.report, .job { overflow-wrap: anywhere; }
+.scores > *, .factors li > *, .grid > * { min-width: 0; }
+.factors .delta { flex: none; }
+.list { max-width: 100%; }
+@media (max-width: 600px) {
+  .report h1, .job h1 { font-size: 1.3rem; }
+  .list th, .list td { padding-right: 8px; }
+}

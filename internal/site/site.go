@@ -6,27 +6,29 @@ import (
 	"embed"
 	"fmt"
 	"html/template"
-	"io/fs"
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/Easlkad/showcase/internal/theme"
 )
 
 //go:embed templates/*.html
 var templateFS embed.FS
 
-//go:embed static
-var staticFS embed.FS
-
 // Config configures the handler.
 type Config struct {
 	Version string // shown in the footer, e.g. a commit hash
 	Logger  *slog.Logger
+	// DemoURLs replaces the demo links of projects by slug, e.g. to point
+	// at a local demo during development.
+	DemoURLs map[string]string
 }
 
 type server struct {
-	cfg   Config
-	pages map[string]*template.Template
+	cfg      Config
+	pages    map[string]*template.Template
+	projects []Project
 }
 
 // New returns the HTTP handler for the whole site.
@@ -34,7 +36,12 @@ func New(cfg Config) (http.Handler, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.New(slog.DiscardHandler)
 	}
-	s := &server{cfg: cfg, pages: map[string]*template.Template{}}
+	s := &server{cfg: cfg, pages: map[string]*template.Template{}, projects: append([]Project(nil), projects...)}
+	for i, p := range s.projects {
+		if u, ok := cfg.DemoURLs[p.Slug]; ok {
+			s.projects[i].DemoURL = u
+		}
+	}
 	for _, name := range []string{"home", "project", "notfound"} {
 		t, err := template.New("layout.html").ParseFS(templateFS, "templates/layout.html", "templates/"+name+".html")
 		if err != nil {
@@ -43,15 +50,10 @@ func New(cfg Config) (http.Handler, error) {
 		s.pages[name] = t
 	}
 
-	static, err := fs.Sub(staticFS, "static")
-	if err != nil {
-		return nil, err
-	}
-
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.home)
 	mux.HandleFunc("GET /projects/{slug}", s.project)
-	mux.Handle("GET /static/", cacheFor(24*time.Hour, http.StripPrefix("/static/", http.FileServerFS(static))))
+	mux.Handle("GET /static/", http.StripPrefix("/static/", theme.Static()))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprintln(w, "ok")
@@ -69,11 +71,11 @@ type pageData struct {
 }
 
 func (s *server) home(w http.ResponseWriter, r *http.Request) {
-	s.render(w, http.StatusOK, "home", pageData{Projects: projects})
+	s.render(w, http.StatusOK, "home", pageData{Projects: s.projects})
 }
 
 func (s *server) project(w http.ResponseWriter, r *http.Request) {
-	p, ok := findProject(r.PathValue("slug"))
+	p, ok := findProject(s.projects, r.PathValue("slug"))
 	if !ok {
 		s.notFound(w, r)
 		return
@@ -107,14 +109,6 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-		next.ServeHTTP(w, r)
-	})
-}
-
-func cacheFor(d time.Duration, next http.Handler) http.Handler {
-	value := fmt.Sprintf("public, max-age=%d", int(d.Seconds()))
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", value)
 		next.ServeHTTP(w, r)
 	})
 }

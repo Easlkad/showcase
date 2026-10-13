@@ -103,3 +103,24 @@ func TestOnlyGetIsAllowed(t *testing.T) {
 		t.Errorf("POST returned 200")
 	}
 }
+
+func TestDemoLinks(t *testing.T) {
+	h := newTestServer(t)
+	if body := get(t, h, "/projects/impact").Body.String(); !strings.Contains(body, `href="https://impact.easlkad.live"`) {
+		t.Error("impact page lacks the live demo link")
+	}
+
+	local, err := New(Config{DemoURLs: map[string]string{"impact": "http://localhost:8081"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/", "/projects/impact"} {
+		if body := get(t, local, path).Body.String(); !strings.Contains(body, `href="http://localhost:8081"`) {
+			t.Errorf("%s: demo link not overridden", path)
+		}
+	}
+	// The override must not leak into the package-level list.
+	if p, _ := findProject(projects, "impact"); p.DemoURL != "https://impact.easlkad.live" {
+		t.Errorf("projects modified: %q", p.DemoURL)
+	}
+}

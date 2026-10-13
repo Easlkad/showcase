@@ -61,7 +61,7 @@ h1, h2 { line-height: 1.25; margin: 0; }
 .card h2 { font-size: 1.2rem; font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; }
 .card h2 a { color: var(--text); }
 .card p { flex: 1; margin: 12px 0; }
-.more { font-size: 0.95rem; }
+.more { font-size: 0.95rem; margin: 0; flex: none; }
 
 .badge {
   font-size: 0.75rem;
