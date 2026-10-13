@@ -50,18 +50,19 @@ var projects = []Project{
 		Slug:    "conveyor",
 		Name:    "conveyor",
 		Tagline: "A background job queue for Go, built on Postgres.",
-		Status:  StatusBuilding,
+		Status:  StatusLive,
 		Stack:   []string{"Go", "PostgreSQL", "LISTEN/NOTIFY"},
 		Story: []string{
 			"Most Go services already run on Postgres, so a separate broker is one more thing to operate. conveyor keeps jobs in the same database and can enqueue them in the same transaction as the business change, so a job exists exactly when the data it is about exists.",
 			"Workers are registered with typed arguments. Jobs have independent queues, priorities, concurrency limits, retries with discard, scheduling, unique jobs and cancellation. Leases with heartbeats and a rescuer bring back jobs from workers that died.",
-			"On this site conveyor will run the impact analyses, with a public read-only dashboard and a rate-limited \"kill a worker\" button so you can watch jobs survive a crash.",
+			"On this site conveyor runs the impact analyses, with a public read-only dashboard and a rate-limited \"kill a worker\" button so you can watch demo jobs survive a real process crash. Analyses run in a separate worker.",
 		},
 		Highlights: []string{
 			"Transactional enqueue: the job commits or rolls back with your data",
 			"Lease, heartbeat and rescuer: no job is lost when a worker dies",
 			"LISTEN/NOTIFY wakes workers without polling delays",
 		},
+		DemoURL: "https://conveyor.easlkad.live",
 	},
 	{
 		Slug:    "jobradar",

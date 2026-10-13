@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>conveyor demo · Easlkad lab</title>
+<link rel="icon" href="/static/favicon.svg">
+<meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false}'>
+<link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/demo.css"><link rel="stylesheet" href="/static/queue.css">
+<script src="/static/htmx.min.js" defer></script>
+<noscript><meta http-equiv="refresh" content="2"></noscript>
+</head>
+<body>
+<header class="wrap top"><a class="brand" href="/">conveyor<span>/demo</span></a><nav><a href="https://lab.easlkad.live">lab</a></nav></header>
+<main class="wrap queue-dashboard">
+<section class="intro"><h1>A queue that survives a worker crash</h1><p>Real Postgres jobs, refreshed every two seconds. Stop the demo worker and follow the same job through recovery. Impact analyses have their own worker.</p></section>
+{{template "live" .}}
+</main>
+<footer class="wrap foot"><p>Read-only monitoring. Only the demo worker can be stopped, once every 30 seconds. At-least-once delivery, at most five attempts per demo job.</p><p class="muted">All event times are UTC. No job arguments, credentials or private files are exposed.</p></footer>
+</body></html>
+
+{{define "live"}}<section id="live" hx-get="{{.RefreshURL}}" hx-trigger="every 2s" hx-swap="outerHTML" aria-label="Live queue dashboard">
+<h2 class="section">Queue totals <span class="muted">demo + impact</span></h2>
+<div class="queue-counts">{{range .Counters}}<article class="card queue-count" data-state="{{.Name}}"><span class="badge" data-state="{{.Name}}">{{.Name}}</span><strong>{{.Count}}</strong></article>{{end}}</div>
+<h2 class="section">Workers</h2>
+<div class="worker-grid">{{range .Workers}}<article class="card worker-card" data-worker="{{.Name}}"><header><h3 class="mono">{{.Name}}</h3><span class="badge" data-state="{{.State}}">{{.State}}</span></header>
+<p class="muted">{{.Queue}} queue{{if .Generation}} · process #{{.Generation}}{{end}}</p>
+<p>{{if .JobID}}{{if .Interrupted}}Interrupted job{{else}}Current job{{end}}: <a class="mono" href="/jobs/{{.JobID}}">#{{.JobID}}</a>{{else}}No active job{{end}}</p>
+{{if not .ReturnedAt.IsZero}}<p class="worker-returned">Worker returned at <time datetime="{{stamp .ReturnedAt}}">{{clock .ReturnedAt}}</time> UTC</p>{{end}}</article>{{end}}</div>
+<div class="crash-control"><form method="post" action="/kill"><input type="hidden" name="token" value="{{.Token}}"><button class="button" type="submit" {{if not .CanKill}}disabled{{end}}>Kill demo-1</button></form><p class="muted">{{if .Cooldown}}Ready in {{.Cooldown}}s.{{else if not .CanKill}}Waiting for an active demo job.{{else}}Stops only demo-1. Impact stays running.{{end}} · {{.Kills}} crashes this session</p></div>
+{{if .CrashID}}<article class="card crash-history"><h2>Last crash · <a href="/jobs/{{.CrashID}}">job #{{.CrashID}}</a></h2><p class="muted">demo-1 was stopped. Lease expiry uses the last recorded lease deadline; rescue and completion use database timestamps.</p>
+<ol class="timeline">{{range .Timeline}}<li {{if not .At.IsZero}}class="done"{{end}}><span>{{.Name}}</span>{{if .At.IsZero}}<span class="muted">waiting</span>{{else}}<time datetime="{{stamp .At}}" title="{{stamp .At}}">{{clock .At}}</time>{{end}}</li>{{end}}</ol></article>{{end}}
+{{if .Job}}<article class="card job-detail"><header><h2>Job #{{.Job.ID}}</h2><span class="badge" data-state="{{state .Job.State}}">{{state .Job.State}}</span></header><p>{{.Job.Queue}} · attempt {{.Job.Attempt}} / {{.Job.MaxAttempts}}</p><dl><dt>Created</dt><dd>{{clock .Job.CreatedAt}} UTC</dd>{{if .Job.StartedAt}}<dt>Last started</dt><dd>{{clock .Job.StartedAt}} UTC</dd>{{end}}{{if .Job.LeaseExpiresAt}}<dt>Lease deadline</dt><dd>{{clock .Job.LeaseExpiresAt}} UTC</dd>{{end}}{{if .Job.FinishedAt}}<dt>Finished</dt><dd>{{clock .Job.FinishedAt}} UTC</dd>{{end}}</dl><h3>Failed attempts</h3><ul>{{range .Errors}}<li>Attempt {{.Attempt}} · {{clock .OccurredAt}} UTC · {{.Error}}</li>{{else}}<li class="muted">No failed attempts.</li>{{end}}</ul></article>{{end}}
+<h2 class="section">Recent jobs <span class="muted">latest 15</span></h2>
+<table class="list jobs-table"><thead><tr><th>Job / queue</th><th>Status</th><th title="Current or last attempt duration">Run time</th><th>Attempts</th></tr></thead><tbody>{{range .Jobs}}<tr><td><a class="mono" href="/jobs/{{.ID}}">#{{.ID}}</a><span class="job-queue muted">{{.Queue}}</span></td><td><span class="badge" data-state="{{.Status}}">{{.Status}}</span></td><td>{{.Duration}}</td><td>{{.Attempt}} / {{.MaxAttempts}}</td></tr>{{else}}<tr><td colspan="4" class="muted">Waiting for the first jobs.</td></tr>{{end}}</tbody></table>
+</section>{{end}}

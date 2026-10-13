@@ -42,8 +42,12 @@ func main() {
 
 func serve(addr string, logger *slog.Logger) error {
 	cfg := site.Config{Version: version, Logger: logger}
+	cfg.DemoURLs = map[string]string{}
 	if u := os.Getenv("IMPACT_URL"); u != "" {
-		cfg.DemoURLs = map[string]string{"impact": u}
+		cfg.DemoURLs["impact"] = u
+	}
+	if u := os.Getenv("CONVEYOR_URL"); u != "" {
+		cfg.DemoURLs["conveyor"] = u
 	}
 	handler, err := site.New(cfg)
 	if err != nil {

@@ -1,0 +1,49 @@
+/* Queue-specific layout; colours and controls come from the shared demo theme. */
+.queue-dashboard { padding-bottom: 40px; overflow-wrap: anywhere; }
+.queue-dashboard .section { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.queue-dashboard .section .muted { font-size: .8rem; font-weight: 400; }
+.queue-counts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.queue-count { align-items: flex-start; gap: 8px; padding: 16px; border-top: 3px solid var(--state-color); }
+.queue-count strong { font-size: 2rem; line-height: 1.2; color: var(--state-color); }
+[data-state="queued"], [data-state="restarting"] { --state-color: var(--accent); }
+[data-state="running"] { --state-color: var(--live); }
+[data-state="retrying"] { --state-color: var(--soon); }
+[data-state="completed"] { --state-color: var(--live); }
+[data-state="failed"], [data-state="crashed"] { --state-color: var(--risk-high); }
+.badge[data-state] { color: var(--state-color); }
+.worker-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.worker-card h3 { font-size: 1.05rem; margin: 0; }
+.worker-card p { margin: 8px 0 0; flex: none; }
+.worker-returned { color: var(--live); font-size: .85rem; }
+.crash-control { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 16px 0; }
+.crash-control p { flex: 1 1 240px; margin: 0; font-size: .85rem; }
+.button:disabled { opacity: .5; cursor: not-allowed; }
+.button:disabled:hover { background: transparent; color: var(--accent); }
+.crash-history, .job-detail { margin-top: 20px; }
+.crash-history h2, .job-detail h2 { font-size: 1.1rem; }
+.crash-history p { flex: none; font-size: .85rem; }
+.timeline { list-style: none; padding: 0; margin: 8px 0 0; }
+.timeline li { display: flex; justify-content: space-between; gap: 12px; position: relative; padding: 8px 0 8px 24px; font-size: .9rem; }
+.timeline li::before { content: ""; position: absolute; left: 2px; top: 15px; width: 8px; height: 8px; border: 1px solid var(--muted); border-radius: 50%; background: var(--surface); }
+.timeline li:not(:last-child)::after { content: ""; position: absolute; top: 24px; bottom: -14px; left: 6px; border-left: 1px solid var(--line); }
+.timeline li.done::before { border-color: var(--live); background: var(--live); }
+.timeline time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.jobs-table { display: table; table-layout: fixed; width: 100%; }
+.jobs-table th, .jobs-table td { padding: 10px 8px; vertical-align: middle; }
+.jobs-table th:first-child { width: 26%; }
+.jobs-table th:nth-child(2) { width: 30%; }
+.jobs-table .badge { font-size: .72rem; padding: 1px 6px; white-space: normal; }
+.job-queue { display: block; font-size: .75rem; }
+.job-detail dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: .85rem; }
+.job-detail dd { margin: 0; }
+.job-detail ul { padding-left: 18px; }
+.queue-counts > *, .worker-grid > * { min-width: 0; }
+@media (max-width: 650px) {
+  .queue-counts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .queue-count { padding: 12px; }
+  .worker-grid { grid-template-columns: 1fr; }
+  .jobs-table { font-size: .8rem; }
+  .jobs-table th, .jobs-table td { padding: 8px 4px; }
+  .queue-dashboard .intro h1 { font-size: 1.65rem; }
+  .worker-card header { flex-wrap: wrap; }
+}

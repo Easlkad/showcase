@@ -9,10 +9,10 @@ import (
 	"time"
 )
 
-//go:embed style.css
+//go:embed style.css demo.css htmx.min.js favicon.svg
 var files embed.FS
 
-// Static serves the shared files (style.css) with a one-day cache. Mount it
+// Static serves the shared CSS, htmx and favicon with a one-day cache. Mount it
 // with http.StripPrefix.
 func Static() http.Handler {
 	return CacheFor(24*time.Hour, http.FileServerFS(files))

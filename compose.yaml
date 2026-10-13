@@ -1,4 +1,4 @@
-# The whole showcase: site, impact, dedicated Postgres and egress, with
+# The whole showcase: site, impact, conveyor, dedicated Postgres and egress, with
 # their limits and networks. Locally, add compose.local.yaml for an edge
 # proxy that publishes ports (internal networks cannot publish any).
 #
@@ -50,6 +50,18 @@ services:
     pids_limit: 128
     depends_on:
       egress: { condition: service_started }
+      postgres: { condition: service_healthy }
+
+  conveyor:
+    <<: *hardening
+    build: { context: ., dockerfile: cmd/conveyordemo/Dockerfile, additional_contexts: { conveyor: ../conveyor } }
+    networks: [lab]
+    environment:
+      DATABASE_URL: postgres://showcase:${SHOWCASE_DB_PASSWORD:-local-showcase-only}@postgres:5432/showcase?sslmode=disable
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    depends_on:
       postgres: { condition: service_healthy }
 
   postgres:

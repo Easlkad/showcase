@@ -8,14 +8,16 @@ demos of my Go backend projects, served from my home server.
 | `site` (repo root) | the project index, lab.easlkad.live | distroless, ~19 MB, ~5 MB RAM |
 | `cmd/impactdemo` | [impact](https://github.com/Easlkad/impact) live demo: paste a PR, get the report | alpine + git, ~51 MB, ~20 MB RAM idle |
 | `cmd/egress` | allowlist CONNECT proxy, the demos' only way out | distroless, ~15 MB, ~5 MB RAM |
+| `cmd/conveyordemo` | public queue dashboard and a supervised crash-demo worker | distroless, nonroot |
+| `postgres` | dedicated durable queue storage, no published port | Postgres 18, 256 MB limit |
 
-Go standard library only. Templates, CSS and htmx are embedded in the
-binaries; nothing is loaded from a CDN.
+The site and egress proxy use the Go standard library. The demos also use
+conveyor and pgx. Templates, CSS and htmx are embedded; no CDN requests.
 
 ## Run locally
 
 ```sh
-go test ./...
+go test ./...            # Go 1.27.2 (same toolchain as conveyor)
 go run .                 # site on http://localhost:8080
 ```
 
@@ -24,7 +26,7 @@ nginx standing in for Traefik:
 
 ```sh
 docker compose -f compose.yaml -f compose.local.yaml up --build
-# site http://localhost:8080, impact demo http://localhost:8081
+# site :8080, impact :8081, conveyor dashboard :8082
 ```
 
 ## Network isolation
@@ -75,7 +77,7 @@ A refused connection counts as reachable: it means a host answered.
    and the cache. Refusals caused by the input (too large, no Go code) are
    stored too.
 
-One analysis runs at a time with a short queue; each visitor can start a few
+One analysis runs at a time with a short durable queue; each visitor can start a few
 new analyses every ten minutes (keyed by a hash of the IP, kept only in
 memory, never logged). The examples on the start page are pinned commits,
 analyzed at startup.
@@ -89,9 +91,91 @@ impact is used through its CLI and its versioned JSON schema, pinned in
 | `GITHUB_TOKEN` | | optional; a token with no permissions raises the API limit from 60 to 5000 calls an hour |
 | `CLIENT_IP_HEADER` | | header with the visitor IP, e.g. `CF-Connecting-IP`; only behind a proxy that sets it |
 | `DATA_DIR` / `WORK_DIR` | `/data` / `/tmp/work` | reports (a volume) / fetched repositories (a tmpfs) |
+| `DATABASE_URL` | | dedicated Postgres; compose sets it, without it impact uses its local memory queue |
+
+## conveyor integration
+
+For now the library lives alongside this repository: `../conveyor`.
+`go.mod` uses `require conveyor v0.0.0` and `replace conveyor => ../conveyor`.
+Compose passes that directory as a named Docker build context, so the whole
+stack builds locally without publishing the library or copying its code here.
+Keep both project directories next to each other. Standalone image builds
+need `--build-context conveyor=../conveyor`.
+
+Impact submissions are durable conveyor jobs in the `impact` queue. Admission
+and deduplication share a Postgres transaction lock: at most nine unfinished
+analyses (one worker plus eight waiting). Transient failures retry up to three
+attempts with backoff. An attempt has a 65-second deadline, with the existing
+30-second fetch and analysis limits. Input refusals become cached results and
+complete without retry. Cached reports survive process/container restarts in
+the report volume; a retry after report persistence reuses that result.
+Each attempt uses its own temporary directory. At-least-once execution can
+repeat computation after a crash; it does not imply exactly-once execution.
+
+The `conveyor` service serves a custom public, read-only dashboard using
+conveyor's monitoring API. It shows both queues, job attempts, lease timing
+and error history (internal analysis errors are redacted). Shared style.css,
+demo.css and htmx provide the same theme as impact. Queue totals are five
+coloured cards; worker panels show process/heartbeat state and current or
+interrupted jobs. The last crash has a six-step UTC timeline: the original
+start, actual crash, recorded lease deadline, durable rescue, retry and completion.
+The dashboard polls a fragment every two seconds; without JavaScript it uses
+meta refresh. Recent jobs are limited to 15 rows, with state badges, current/last
+attempt duration and attempt budget. It never mounts
+conveyor's admin handler. Its only POST endpoint, `/kill`, terminates exactly
+the child demo worker it spawned, then restarts it. No Docker socket, host PID
+namespace or user-supplied command/PID is involved. Impact workers are in a
+different container. Form tokens, Go cross-origin protection and a global
+30-second cooldown protect the crash control. Idle-worker crashes are refused.
+
+The tiny `demo` workload adds at most one job every five seconds, with at most
+eight unfinished jobs. Each takes four seconds; every fifth intentionally
+fails its first attempt. Six-second leases allow crash recovery to be visible.
+History is pruned in bounded batches, retaining at least ten minutes and the
+latest 500 jobs. Demo retries are limited to five attempts. This is a recovery
+demonstration, not a throughput benchmark or a promise of unlimited retries.
+
+Postgres uses its own internal-network container and volume, with a 256 MB
+memory limit and no published port. Total service memory limits are 1280 MB
+(plus the local nginx edge). `SHOWCASE_DB_PASSWORD` defaults to a local-only
+password; set it before initializing a deployment volume. Changing it later
+does not change an existing Postgres user's password.
+
+Full local verification (WSL, Docker and Python 3):
+
+```powershell
+wsl -e bash /mnt/d/Personal/showcase/scripts/verify.sh
+```
+
+This builds/starts only the showcase stack, runs vet and race tests against
+temporary schemas in its Postgres, kills an actual child worker through the
+public form, verifies that the same job is completed after lease recovery,
+checks the cooldown and disabled admin routes, and runs network-isolation
+probes. Database integration tests use `TEST_DATABASE_URL`; without it they
+explicitly skip. The test image includes tools; production images do not.
+
+Optional browser verification (Node 24 and Chrome; Windows default path, or
+set `CHROME_BIN` for another installation):
+
+```powershell
+node scripts/check-dashboard.mjs
+```
+
+This uses a separate headless browser profile, verifies 400 px layout, htmx,
+real worker crash/recovery, the job-detail fragment and JavaScript-disabled
+refresh. Screenshots are written to ignored `.artifacts/`.
+
+To publish conveyor later: change its module path and internal imports to
+`github.com/Easlkad/conveyor`, tag a version, update showcase's import and
+require paths, remove `replace`, and remove the named build context/COPY
+from the Dockerfiles. Run `go mod tidy` and verification again. No queue or
+dashboard behavior needs to change. Local `replace` builds cannot be deployed
+from the showcase GitHub checkout alone.
 
 ## Deploy
 
-`compose.yaml` describes the three services with their limits (CPU, memory,
+`compose.yaml` describes the five services with their limits (CPU, memory,
 pids), read-only root filesystems, dropped capabilities and networks.
 Traffic arrives through a Cloudflare Tunnel and Traefik.
+The dashboard domain is `conveyor.easlkad.live`, routed to `conveyor:8080`.
+Repository publication, push and server deployment are handled by the owner.

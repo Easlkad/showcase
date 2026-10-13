@@ -18,9 +18,6 @@ import (
 //go:embed templates/*.html
 var templateFS embed.FS
 
-//go:embed static
-var staticFS embed.FS
-
 // WebConfig configures the demo's HTTP handler.
 type WebConfig struct {
 	Version  string // shown in the footer
@@ -77,19 +74,13 @@ func NewHandler(svc *Service, cfg WebConfig) (http.Handler, error) {
 		}
 		w.pages[name] = t
 	}
-	static, err := fs.Sub(staticFS, "static")
-	if err != nil {
-		return nil, err
-	}
-
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", w.index)
 	mux.HandleFunc("POST /analyze", w.analyze)
 	mux.HandleFunc("GET /r/{id}", w.result)
 	mux.HandleFunc("GET /r/{id}/status", w.status)
 	mux.HandleFunc("GET /r/{id}/report.json", w.reportJSON)
-	mux.Handle("GET /static/style.css", http.StripPrefix("/static/", theme.Static()))
-	mux.Handle("GET /static/", theme.CacheFor(24*time.Hour, http.StripPrefix("/static/", http.FileServerFS(static))))
+	mux.Handle("GET /static/", http.StripPrefix("/static/", theme.Static()))
 	mux.HandleFunc("GET /healthz", func(rw http.ResponseWriter, _ *http.Request) {
 		rw.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprintln(rw, "ok")
