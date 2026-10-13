@@ -1,0 +1,20 @@
+{{define "content"}}
+<section class="intro">
+  <h1>Go services you can try, not just read about.</h1>
+  <p>Recruiters and engineers rarely clone a repository. So every project here gets a live demo running on my own server, and the engines that run this site (a job queue, soon a gateway and a status page) are my projects too.</p>
+</section>
+
+<section class="grid">
+{{range .Projects}}
+  <article class="card">
+    <header>
+      <h2><a href="/projects/{{.Slug}}">{{.Name}}</a></h2>
+      <span class="badge" data-status="{{.Status}}">{{.Status}}</span>
+    </header>
+    <p>{{.Tagline}}</p>
+    <ul class="stack">{{range .Stack}}<li>{{.}}</li>{{end}}</ul>
+    <a class="more" href="/projects/{{.Slug}}">Read the story →</a>
+  </article>
+{{end}}
+</section>
+{{end}}

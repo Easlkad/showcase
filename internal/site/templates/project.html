@@ -1,0 +1,28 @@
+{{define "content"}}
+{{with .Project}}
+<article class="project">
+  <p class="back"><a href="/">← all projects</a></p>
+  <header>
+    <h1>{{.Name}}</h1>
+    <span class="badge" data-status="{{.Status}}">{{.Status}}</span>
+  </header>
+  <p class="lead">{{.Tagline}}</p>
+
+  {{range .Story}}<p>{{.}}</p>
+  {{end}}
+
+  {{if .Highlights}}
+  <h2>Highlights</h2>
+  <ul class="highlights">{{range .Highlights}}<li>{{.}}</li>{{end}}</ul>
+  {{end}}
+
+  <ul class="stack">{{range .Stack}}<li>{{.}}</li>{{end}}</ul>
+
+  <p class="links">
+    {{if .RepoURL}}<a class="button" href="{{.RepoURL}}">Source on GitHub</a>{{else}}<span class="muted">Source is private.</span>{{end}}
+    {{if and .DemoURL (ne .Status "live")}}<a class="button" href="{{.DemoURL}}">Try the demo</a>{{end}}
+    {{if eq .Status "demo soon"}}<span class="muted">Live demo coming to this site.</span>{{end}}
+  </p>
+</article>
+{{end}}
+{{end}}

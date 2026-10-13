@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{if .Title}}{{.Title}} · {{end}}Easlkad lab</title>
+<meta name="description" content="Live, try-it-yourself demos of Go backend projects by Easlkad.">
+<link rel="stylesheet" href="/static/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2300add8'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="wrap top">
+  <a class="brand" href="/">easlkad<span>/lab</span></a>
+  <nav>
+    <a href="https://barkan.easlkad.live">portfolio</a>
+    <a href="https://github.com/Easlkad">github</a>
+  </nav>
+</header>
+<main class="wrap">
+{{template "content" .}}
+</main>
+<footer class="wrap foot">
+  <p>Go backend &amp; platform work. Served from a home server through a Cloudflare Tunnel. No cookies, no tracking.</p>
+  <p class="muted">build {{.Version}}</p>
+</footer>
+</body>
+</html>

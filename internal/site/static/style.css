@@ -1,0 +1,92 @@
+:root {
+  --bg: #fbfbfa;
+  --surface: #ffffff;
+  --text: #1c1d1f;
+  --muted: #6a6d73;
+  --line: #e4e4e1;
+  --accent: #007d9c;
+  --live: #1a7f37;
+  --soon: #9a6700;
+  --building: #6f42c1;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111214;
+    --surface: #1a1b1e;
+    --text: #e6e6e3;
+    --muted: #9a9ca1;
+    --line: #2c2e33;
+    --accent: #3cc3e6;
+    --live: #4ac26b;
+    --soon: #d4a72c;
+    --building: #a78bfa;
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+h1, h2 { line-height: 1.25; margin: 0; }
+.muted { color: var(--muted); }
+
+.wrap { max-width: 960px; margin: 0 auto; padding: 0 16px; }
+
+.top { display: flex; justify-content: space-between; align-items: center; padding-top: 20px; padding-bottom: 20px; }
+.brand { font-weight: 700; font-size: 1.1rem; color: var(--text); font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; }
+.brand span { color: var(--accent); }
+.top nav a { margin-left: 16px; color: var(--muted); }
+
+.intro { padding: 32px 0 24px; max-width: 680px; }
+.intro h1 { font-size: clamp(1.7rem, 4vw, 2.4rem); letter-spacing: -0.02em; }
+.intro p { color: var(--muted); font-size: 1.05rem; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; padding-bottom: 48px; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+}
+.card header, .project header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.card h2 { font-size: 1.2rem; font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; }
+.card h2 a { color: var(--text); }
+.card p { flex: 1; margin: 12px 0; }
+.more { font-size: 0.95rem; }
+
+.badge {
+  font-size: 0.75rem;
+  white-space: nowrap;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 1px 10px;
+}
+.badge[data-status="live"] { color: var(--live); }
+.badge[data-status="demo soon"] { color: var(--soon); }
+.badge[data-status="in development"] { color: var(--building); }
+
+.stack { list-style: none; padding: 0; margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+.stack li { font-size: 0.8rem; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 1px 8px; }
+
+.project { max-width: 720px; padding: 8px 0 48px; }
+.project h1 { font-size: 2rem; font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; }
+.project h2 { font-size: 1.15rem; margin-top: 28px; }
+.back { margin: 0 0 16px; }
+.lead { font-size: 1.15rem; color: var(--muted); }
+.highlights { padding-left: 20px; }
+.highlights li { margin: 4px 0; }
+.links { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 24px; }
+.button { border: 1px solid var(--accent); border-radius: 8px; padding: 6px 14px; }
+.button:hover { background: var(--accent); color: var(--bg); text-decoration: none; }
+
+.foot { border-top: 1px solid var(--line); padding-top: 16px; padding-bottom: 32px; font-size: 0.85rem; color: var(--muted); }
+.foot p { margin: 4px 0; }
