@@ -26,7 +26,8 @@ nginx standing in for Traefik:
 
 ```sh
 docker compose -f compose.yaml -f compose.local.yaml up --build
-# site :8080, impact :8081, conveyor dashboard :8082, jobradar demo :8083
+# site :8080, impact :8081, conveyor dashboard :8082, jobradar demo :8083,
+# relay demo :8084
 ```
 
 ## Network isolation
@@ -199,13 +200,46 @@ and first bullets appear nowhere in the image (without printing them).
 `verify.sh` runs it together with the jobradar isolation probe and checks
 that write requests are refused.
 
+## relay demo
+
+relay (`../relay`, webhook delivery on conveyor) has a `demo` command: the
+delivery worker, its dashboard in demo mode and five demo receivers in one
+process. The receivers (healthy, flaky, slow, outage, wrong secret) listen
+on `127.0.0.1:9100` inside the container. Every event goes to all five, and
+the event page shows the five timelines live. Visitors pick an event type
+only: endpoints are fixed, secrets are never shown, payloads are generated,
+there is no JSON API, posts are rate limited per client IP
+(`CLIENT_IP_HEADER`), and history is kept for an hour (last 100 events).
+
+Its tables, conveyor's included, live in the `relay` schema of the showcase
+Postgres, owned by a `relay` role without superuser, role or database
+rights and limited to ten connections. The one-shot `relay-db` service
+creates or updates that role and schema on every start and exits; the
+`relay` service waits for it. The relay role cannot read the showcase's own
+tables. The container is on the `lab` network only (64 MB, 0.5 CPU).
+
+`cmd/relaydemo/Dockerfile` copies only relay's `go.mod`, `go.sum` and Go
+package directories, runs its vet and unit tests (the Postgres integration
+tests run in the relay repository with `scripts/verify.sh`) and adds
+`labcheck`.
+
+```sh
+node scripts/check-relay.mjs        # browser check, stack running
+```
+
+`verify.sh` checks isolation (`-netcheck`), that the receivers' port refuses
+connections from the lab network, that endpoint and API routes are refused,
+and the relay role's rights.
+
 ## Deploy
 
-`compose.yaml` describes the six services with their limits (CPU, memory,
+`compose.yaml` describes the services with their limits (CPU, memory,
 pids), read-only root filesystems, dropped capabilities and networks.
 Traffic arrives through a Cloudflare Tunnel and Traefik.
 The dashboard domain is `conveyor.easlkad.live`, routed to `conveyor:8080`;
-the jobradar demo is `jobradar.easlkad.live`, routed to `jobradar:8080`.
+the jobradar demo is `jobradar.easlkad.live`, routed to `jobradar:8080`;
+the relay demo is `relay.easlkad.live`, routed to `relay:8080`. Set
+`RELAY_DB_PASSWORD` (the relay role's password) next to `SHOWCASE_DB_PASSWORD`.
 Because jobradar is private, its build context must be provided at deploy
 time (for example a deploy key or an image built elsewhere); that choice is
 still open.

@@ -52,6 +52,9 @@ func serve(addr string, logger *slog.Logger) error {
 	if u := os.Getenv("JOBRADAR_URL"); u != "" {
 		cfg.DemoURLs["jobradar"] = u
 	}
+	if u := os.Getenv("RELAY_URL"); u != "" {
+		cfg.DemoURLs["relay"] = u
+	}
 	handler, err := site.New(cfg)
 	if err != nil {
 		return err

@@ -85,6 +85,27 @@ var projects = []Project{
 		DemoURL: "https://jobradar.easlkad.live",
 	},
 	{
+		Slug:    "relay",
+		Name:    "relay",
+		Tagline: "Webhook delivery that survives slow, failing and misconfigured receivers.",
+		Status:  StatusLive,
+		Stack:   []string{"Go", "PostgreSQL", "conveyor", "htmx"},
+		Story: []string{
+			"Sending a webhook is one HTTP request. Delivering it reliably is harder: the receiver can be slow, down or broken, and the event must not be lost, must be provably from you, and must be safe to receive twice. relay is the service behind that, in the style of the webhooks Stripe and GitHub send.",
+			"An event is stored and fanned out to every subscribed endpoint in one transaction, as jobs in conveyor, my Postgres job queue. Every attempt is its own job: it signs the body with HMAC-SHA256 (Standard Webhooks), records the status, duration and response, and in the same transaction schedules the next attempt with exponential backoff and jitter, or dead-letters the delivery. A circuit breaker stops hammering an endpoint that keeps failing and lets a single probe test it again.",
+			"Delivery is at least once and in no particular order, and it says so: receivers deduplicate by the message id. Idempotency keys keep a retried publish from creating a second event, secret rotation signs with both secrets during the switch, and a dead delivery can be resent with a fresh retry budget.",
+			"In the demo one event goes to five receivers running next to relay, each failing in its own way: one is healthy, one fails half the time, one is slower than the timeout, one is down for ten seconds and one expects a different secret. The event page shows all five timelines live. Nothing is sent outside the server and visitors cannot enter URLs.",
+		},
+		Highlights: []string{
+			"Event, deliveries and their jobs commit in one transaction",
+			"Every attempt recorded: status, duration, error, response",
+			"Standard Webhooks signatures, receiver-side verify package with a replay window",
+			"Circuit breaker with a single half-open probe, idempotency keys, secret rotation, manual resend",
+			"Live demo: send one event and watch five receivers fail and recover",
+		},
+		DemoURL: "https://relay.easlkad.live",
+	},
+	{
 		Slug:    "showcase",
 		Name:    "this site",
 		Tagline: "A small Go server on my home server, isolated from everything else on it.",

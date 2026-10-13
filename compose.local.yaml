@@ -1,12 +1,13 @@
 # Local stand-in for Traefik: an nginx on the internal network and a normal
 # one, publishing the site on :8080, impact on :8081, the conveyor dashboard
-# on :8082 and the jobradar demo on :8083.
+# on :8082, the jobradar demo on :8083 and the relay demo on :8084.
 services:
   site:
     environment:
       IMPACT_URL: http://localhost:8081
       CONVEYOR_URL: http://localhost:8082
       JOBRADAR_URL: http://localhost:8083
+      RELAY_URL: http://localhost:8084
   edge:
     image: nginx:1.29-alpine
     networks: [lab, edge]
@@ -15,12 +16,17 @@ services:
       - "127.0.0.1:8081:8081"
       - "127.0.0.1:8082:8082"
       - "127.0.0.1:8083:8083"
+      - "127.0.0.1:8084:8084"
     volumes:
       - ./deploy/edge.local.conf:/etc/nginx/conf.d/default.conf:ro
-    depends_on: [site, impact, conveyor, jobradar]
+    depends_on: [site, impact, conveyor, jobradar, relay]
   jobradar:
     environment:
       SITE_URL: http://localhost:8080
+  relay:
+    environment:
+      SITE_URL: http://localhost:8080
+      CLIENT_IP_HEADER: X-Real-IP
   impact:
     environment:
       SITE_URL: http://localhost:8080
