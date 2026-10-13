@@ -86,7 +86,7 @@ var projects = []Project{
 		Status:  StatusLive,
 		Stack:   []string{"Go", "Docker", "Coolify", "Traefik", "Cloudflare Tunnel"},
 		Story: []string{
-			"The site itself is part of the portfolio. It is a Go standard library server with embedded templates and no external dependencies, built into a distroless image and deployed by Coolify on every push.",
+			"The site itself is part of the portfolio. It is a Go standard library server with embedded templates and no external dependencies, built into a distroless image and deployed with Coolify.",
 			"It runs on a home server next to private services, so isolation is not optional. Requests arrive through a Cloudflare Tunnel and Traefik; the container sits on its own internal Docker network with CPU and memory limits and cannot open a connection to the home network, the host or the internet.",
 			"That claim is tested, not assumed: the binary has a -netcheck mode that tries to reach the router, the host's ports and the internet from inside the running container and fails if anything answers.",
 		},
