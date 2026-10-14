@@ -27,7 +27,7 @@ nginx standing in for Traefik:
 ```sh
 docker compose -f compose.yaml -f compose.local.yaml up --build
 # site :8080, impact :8081, conveyor dashboard :8082, jobradar demo :8083,
-# relay demo :8084
+# relay demo :8084, throttle demo :8085
 ```
 
 ## Network isolation
@@ -231,6 +231,34 @@ node scripts/check-relay.mjs        # browser check, stack running
 connections from the lab network, that endpoint and API routes are refused,
 and the relay role's rights.
 
+## throttle demo
+
+throttle (`../throttle`, a rate limiting library) has a visualizer,
+`cmd/throttledemo`: every visitor gets a private in-memory session in which
+the five algorithms receive exactly the same requests (one, a burst, a
+steady stream, or a burst just before and just after a window boundary),
+and the page draws each one's state and decisions on a shared timeline.
+There is no database and no volume; sessions are forgotten after ten idle
+minutes and at most 500 are kept. The demo limits itself with throttle's
+own middleware: every request and, more tightly, posts and new sessions
+per client IP. The client IP header (`CLIENT_IP_HEADER`) is read only from
+peers in `TRUSTED_PROXIES` (private ranges: on the internal lab network that
+is the edge proxy). The container is on the `lab` network only (48 MB,
+0.25 CPU).
+
+`cmd/throttledemo/Dockerfile` copies only throttle's `go.mod`, `go.sum`
+and the packages the demo uses, runs their vet and tests (the Postgres and
+Redis stores are tested in the throttle repository with `scripts/verify.sh`)
+and adds `labcheck`.
+
+```sh
+node scripts/check-throttle.mjs     # browser check, stack running
+```
+
+`verify.sh` checks isolation (`-netcheck`), the container settings, that a
+cross-origin post is refused, and that posts are limited per visitor even
+when the client sends its own `X-Real-IP`.
+
 ## Deploy
 
 `compose.yaml` describes the services with their limits (CPU, memory,
@@ -238,7 +266,8 @@ pids), read-only root filesystems, dropped capabilities and networks.
 Traffic arrives through a Cloudflare Tunnel and Traefik.
 The dashboard domain is `conveyor.easlkad.live`, routed to `conveyor:8080`;
 the jobradar demo is `jobradar.easlkad.live`, routed to `jobradar:8080`;
-the relay demo is `relay.easlkad.live`, routed to `relay:8080`. Set
+the relay demo is `relay.easlkad.live`, routed to `relay:8080`; the throttle
+demo is `throttle.easlkad.live`, routed to `throttle:8080`. Set
 `RELAY_DB_PASSWORD` (the relay role's password) next to `SHOWCASE_DB_PASSWORD`.
 Because jobradar is private, its build context must be provided at deploy
 time (for example a deploy key or an image built elsewhere); that choice is

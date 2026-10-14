@@ -1,4 +1,4 @@
-# The whole showcase: site, impact, conveyor, jobradar, relay, dedicated Postgres and egress, with
+# The whole showcase: site, impact, conveyor, jobradar, relay, throttle, dedicated Postgres and egress, with
 # their limits and networks. Locally, add compose.local.yaml for an edge
 # proxy that publishes ports (internal networks cannot publish any).
 #
@@ -130,6 +130,27 @@ services:
     pids_limit: 16
     depends_on:
       postgres: { condition: service_healthy }
+
+  # throttle's visualizer: five rate limiters fed the same requests. Every
+  # visitor's session lives in memory only (no database, no volume); the
+  # demo limits its own traffic with throttle's middleware. The client IP
+  # header is trusted only from private addresses, which on the internal
+  # lab network means the edge proxy.
+  throttle:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: cmd/throttledemo/Dockerfile
+      additional_contexts: { throttle: ../throttle }
+    networks: [lab]
+    environment:
+      SITE_URL: ${SITE_URL:-https://lab.easlkad.live}
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-CF-Connecting-IP}
+      TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+      GOMEMLIMIT: 32MiB
+    mem_limit: 48m
+    cpus: 0.25
+    pids_limit: 32
 
   postgres:
     <<: *hardening

@@ -45,3 +45,25 @@ relay_sql() {
 denied=$(relay_sql "SELECT count(*) FROM public.conveyor_jobs" || true)
 [[ $denied == *"permission denied"* ]] || { echo "relay: the relay role can read showcase tables: $denied"; exit 1; }
 echo "relay checks passed"
+# throttle demo: isolated, in-memory only, and limited by its own middleware.
+docker compose -f compose.yaml -f compose.local.yaml exec -T throttle /labcheck -netcheck
+cid=$(docker compose -f compose.yaml -f compose.local.yaml ps -q throttle)
+[ "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Memory}} {{.Config.User}} {{len .Mounts}}' "$cid")" = "true 50331648 nonroot:nonroot 0" ] \
+  || { echo "throttle: unexpected container settings"; exit 1; }
+page=$(curl -fsS http://localhost:8085/)
+[[ $page == *"Five rate limiters, the same traffic"* ]] || { echo "throttle: unexpected home page"; exit 1; }
+[ "$(curl -fsS http://localhost:8085/healthz)" = ok ]
+code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.example' -d n=one http://localhost:8085/send)
+[ "$code" = 403 ] || { echo "throttle: cross-origin POST answered $code"; exit 1; }
+# Ten posts per visitor at once, then two a second. The edge overwrites
+# X-Real-IP, so a client that sets it does not get a new budget.
+jar=$(mktemp); hdr=$(mktemp); codes=""
+for i in $(seq 13); do
+  code=$(curl -s -b "$jar" -c "$jar" -D "$hdr" -o /dev/null -w '%{http_code}' -X POST -H "X-Real-IP: 203.0.113.$i" -d n=one http://localhost:8085/send)
+  codes+="$code "
+  [ "$code" = 429 ] && break
+done
+headers=$(tr A-Z a-z < "$hdr"); rm -f "$jar" "$hdr"
+[[ $codes == "303 303 303 303 303 303 303 303 303 303 "*"429 " ]] || { echo "throttle: posts not limited: $codes"; exit 1; }
+[[ $headers == *"retry-after: 1"* && $headers == *"ratelimit-remaining: 0"* ]] || { echo "throttle: no 429 headers: $headers"; exit 1; }
+echo "throttle checks passed"

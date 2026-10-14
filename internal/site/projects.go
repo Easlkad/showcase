@@ -106,6 +106,27 @@ var projects = []Project{
 		DemoURL: "https://relay.easlkad.live",
 	},
 	{
+		Slug:    "throttle",
+		Name:    "throttle",
+		Tagline: "Five rate limiting algorithms behind one Go interface, in memory, Postgres or Redis.",
+		Status:  StatusLive,
+		Stack:   []string{"Go", "PostgreSQL", "Redis", "Lua"},
+		Story: []string{
+			"Every API needs a rate limiter, and the algorithm decides who gets hurt: whether a burst passes, whether a client can double the limit across a window boundary, how much memory each key costs. throttle is a Go library with five of them behind one interface, so the choice is a line of code and the trade-offs can be measured.",
+			"Token bucket, leaky bucket, fixed window, sliding window log and sliding window counter are each a pure step function over a small state: given the state, the time and the request, they return the new state and the decision, with Retry-After. A store keeps that state per key. The in-memory store is sharded; the Postgres store does the whole read-decide-write in one INSERT … ON CONFLICT statement, and the Redis store in one Lua script, so instances sharing a limit cannot race each other.",
+			"All stores run the same conformance tests against a fake clock, and the distributed ones are also tested with several instances hammering one key on real Postgres and Redis. The net/http middleware sends the RateLimit headers, answers 429 with Retry-After, reads the client IP from a proxy header only when the proxy is trusted, and lets requests through if the store is down unless told to fail closed.",
+			"In the demo you send the same requests to all five limiters at once and watch each one's state and decisions on a shared timeline: a burst, a steady stream above the limit, or a burst just before and just after a window boundary, where the fixed window lets twice the limit through and the others hold. The page itself is protected by throttle's middleware.",
+		},
+		Highlights: []string{
+			"Five algorithms as pure step functions, one interface, Retry-After for every denial",
+			"Postgres store: one atomic SQL statement; Redis store: one Lua script",
+			"Same conformance tests for every store, fake clock, race tests with concurrent instances",
+			"net/http middleware: RateLimit headers, 429, trusted proxy IPs, fail-open or fail-closed",
+			"Live demo: send bursts and streams to all five and see where they disagree",
+		},
+		DemoURL: "https://throttle.easlkad.live",
+	},
+	{
 		Slug:    "showcase",
 		Name:    "this site",
 		Tagline: "A small Go server on my home server, isolated from everything else on it.",
