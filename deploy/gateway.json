@@ -1,0 +1,34 @@
+{
+  "listen": [":8080"],
+  "admin": ":9087",
+  "home": "https://lab.easlkad.live/",
+  "trusted_proxies": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
+  "client_ip_header": "CF-Connecting-IP",
+  "upstream_ip_header": "X-Real-IP",
+  "ip_limit": { "rate": 20, "burst": 200 },
+  "routes": [
+    { "name": "site", "hosts": ["lab.easlkad.live"], "upstream": "http://site:8080" },
+    {
+      "name": "impact", "hosts": ["impact.easlkad.live"], "upstream": "http://impact:8080",
+      "methods": ["GET", "HEAD", "POST"], "timeout": "60s", "max_body_bytes": 65536
+    },
+    {
+      "name": "conveyor", "hosts": ["conveyor.easlkad.live"], "upstream": "http://conveyor:8080",
+      "methods": ["GET", "HEAD", "POST"], "max_body_bytes": 65536
+    },
+    { "name": "jobradar", "hosts": ["jobradar.easlkad.live"], "upstream": "http://jobradar:8080" },
+    {
+      "name": "relay", "hosts": ["relay.easlkad.live"], "upstream": "http://relay:8080",
+      "methods": ["GET", "HEAD", "POST"], "max_body_bytes": 65536
+    },
+    {
+      "name": "throttle", "hosts": ["throttle.easlkad.live"], "upstream": "http://throttle:8080",
+      "methods": ["GET", "HEAD", "POST"], "max_body_bytes": 65536
+    },
+    {
+      "name": "quorum", "hosts": ["quorum.easlkad.live"], "upstream": "http://quorum:8080",
+      "methods": ["GET", "HEAD", "POST"], "max_body_bytes": 65536
+    }
+  ],
+  "panel": { "hosts": ["gateway.easlkad.live"] }
+}

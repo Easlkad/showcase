@@ -1,8 +1,12 @@
 # Local stand-in for Traefik: an nginx on the internal network and a normal
 # one, publishing the site on :8080, impact on :8081, the conveyor dashboard
 # on :8082, the jobradar demo on :8083, the relay demo on :8084, the
-# throttle demo on :8085 and the quorum demo on :8086.
+# throttle demo on :8085, the quorum demo on :8086 and the gateway's panel
+# on :8087. Like Traefik, it sends everything to the gateway; locally the
+# gateway routes by the port a request came in on instead of by Host.
 services:
+  gateway:
+    command: [-config, /etc/gateway/gateway.local.json]
   site:
     environment:
       IMPACT_URL: http://localhost:8081
@@ -11,6 +15,7 @@ services:
       RELAY_URL: http://localhost:8084
       THROTTLE_URL: http://localhost:8085
       QUORUM_URL: http://localhost:8086
+      GATEWAY_URL: http://localhost:8087
   edge:
     image: nginx:1.29-alpine
     networks: [lab, edge]
@@ -22,28 +27,25 @@ services:
       - "127.0.0.1:8084:8084"
       - "127.0.0.1:8085:8085"
       - "127.0.0.1:8086:8086"
+      - "127.0.0.1:8087:8087"
     volumes:
       - ./deploy/edge.local.conf:/etc/nginx/conf.d/default.conf:ro
-    depends_on: [site, impact, conveyor, jobradar, relay, throttle, quorum]
+    depends_on: [gateway]
   jobradar:
     environment:
       SITE_URL: http://localhost:8080
   relay:
     environment:
       SITE_URL: http://localhost:8080
-      CLIENT_IP_HEADER: X-Real-IP
   throttle:
     environment:
       SITE_URL: http://localhost:8080
-      CLIENT_IP_HEADER: X-Real-IP
   quorum:
     environment:
       SITE_URL: http://localhost:8080
-      CLIENT_IP_HEADER: X-Real-IP
   impact:
     environment:
       SITE_URL: http://localhost:8080
-      CLIENT_IP_HEADER: X-Real-IP
 
 networks:
   edge:

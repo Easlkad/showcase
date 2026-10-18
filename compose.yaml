@@ -1,4 +1,5 @@
-# The whole showcase: site, impact, conveyor, jobradar, relay, throttle, quorum, dedicated Postgres and egress, with
+# The whole showcase: the gateway in front, then site, impact, conveyor,
+# jobradar, relay, throttle, quorum, dedicated Postgres and egress, with
 # their limits and networks. Locally, add compose.local.yaml for an edge
 # proxy that publishes ports (internal networks cannot publish any).
 #
@@ -6,7 +7,8 @@
 #
 # Network layout:
 #   lab     internal: no route to the internet, the host or the home network.
-#           Every service is here; the edge proxy (Traefik) joins it to route in.
+#           Every service is here; the edge proxy (Traefik) joins it and
+#           routes every lab domain to the gateway, which routes by Host.
 #   egress  normal bridge: only the egress proxy, which tunnels to github.com.
 name: showcase
 
@@ -45,6 +47,26 @@ x-quorum-node: &quorum-node
   pids_limit: 64
 
 services:
+  # The gateway: every request to the site and the demos passes through it.
+  # Rate limits per client address (throttle, in memory), a circuit breaker
+  # per demo, access log and metrics, and its own live traffic page with an
+  # in-process canary upstream. The admin port (:9087, /metrics and
+  # /healthz) is on the lab network only; nothing routes to it. The client
+  # IP header is trusted only from private addresses: the edge proxy.
+  gateway:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: cmd/gateway/Dockerfile
+      additional_contexts: { gateway: ../gateway, throttle: ../throttle }
+    networks: [lab]
+    environment:
+      GOMEMLIMIT: 48MiB
+    stop_grace_period: 25s
+    mem_limit: 64m
+    cpus: 0.5
+    pids_limit: 64
+
   site:
     <<: *hardening
     build: { context: ., dockerfile: Dockerfile, additional_contexts: { conveyor: ../conveyor } }
@@ -62,8 +84,8 @@ services:
       HTTPS_PROXY: http://egress:3128
       https_proxy: http://egress:3128
       SITE_URL: ${SITE_URL:-https://lab.easlkad.live}
-      # Set by Cloudflare. Only trust it when all traffic comes through the tunnel.
-      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-CF-Connecting-IP}
+      # Set by the gateway, which removes any the client sent.
+      CLIENT_IP_HEADER: X-Real-IP
       # Optional, a fine-grained token with no permissions: 5000 API calls an hour instead of 60.
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       IMPACT_MEMLIMIT: 384MiB
@@ -123,7 +145,7 @@ services:
     environment:
       DATABASE_URL: postgres://relay:${RELAY_DB_PASSWORD:-local-relay-only}@postgres:5432/showcase?sslmode=disable&search_path=relay&pool_max_conns=6
       SITE_URL: ${SITE_URL:-https://lab.easlkad.live}
-      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-CF-Connecting-IP}
+      CLIENT_IP_HEADER: X-Real-IP
       GOMEMLIMIT: 48MiB
     mem_limit: 64m
     cpus: 0.5
@@ -163,7 +185,7 @@ services:
   # visitor's session lives in memory only (no database, no volume); the
   # demo limits its own traffic with throttle's middleware. The client IP
   # header is trusted only from private addresses, which on the internal
-  # lab network means the edge proxy.
+  # lab network means the gateway.
   throttle:
     <<: *hardening
     build:
@@ -173,7 +195,7 @@ services:
     networks: [lab]
     environment:
       SITE_URL: ${SITE_URL:-https://lab.easlkad.live}
-      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-CF-Connecting-IP}
+      CLIENT_IP_HEADER: X-Real-IP
       TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
       GOMEMLIMIT: 32MiB
     mem_limit: 48m
@@ -207,7 +229,7 @@ services:
       QUORUM_ADMINS: 1=http://quorum-node1:8081,2=http://quorum-node2:8081,3=http://quorum-node3:8081
       QUORUM_TOKEN: ${QUORUM_TOKEN:-local-quorum-only}
       SITE_URL: ${SITE_URL:-https://lab.easlkad.live}
-      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-CF-Connecting-IP}
+      CLIENT_IP_HEADER: X-Real-IP
       TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
       GOMEMLIMIT: 32MiB
     mem_limit: 48m

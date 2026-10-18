@@ -5,6 +5,7 @@ demos of my Go backend projects, served from my home server.
 
 | Service | What | Image |
 |---------|------|-------|
+| `cmd/gateway` | [gateway](#gateway): the reverse proxy every request goes through | distroless, ~29 MB, ~15 MB RAM |
 | `site` (repo root) | the project index, lab.easlkad.live | distroless, ~19 MB, ~5 MB RAM |
 | `cmd/impactdemo` | [impact](https://github.com/Easlkad/impact) live demo: paste a PR, get the report | alpine + git, ~51 MB, ~20 MB RAM idle |
 | `cmd/egress` | allowlist CONNECT proxy, the demos' only way out | distroless, ~15 MB, ~5 MB RAM |
@@ -22,12 +23,13 @@ go run .                 # site on http://localhost:8080
 ```
 
 The whole stack, with the same networks and limits as in production, plus an
-nginx standing in for Traefik:
+nginx standing in for Traefik. Like Traefik, it sends everything to the
+gateway, which routes by port locally and by Host in production:
 
 ```sh
 docker compose -f compose.yaml -f compose.local.yaml up --build
 # site :8080, impact :8081, conveyor dashboard :8082, jobradar demo :8083,
-# relay demo :8084, throttle demo :8085, quorum demo :8086
+# relay demo :8084, throttle demo :8085, quorum demo :8086, gateway panel :8087
 ```
 
 ## Network isolation
@@ -288,16 +290,50 @@ on the lab network without the token, that a cross-origin kill is refused,
 and that a write survives killing the leader (a new one is elected, the
 killed node comes back holding it) and restarting a node's container.
 
+## gateway
+
+gateway (`../gateway`, a reverse proxy, rate limited with `../throttle`)
+stands in front of the site and every demo: Traefik (locally the nginx edge)
+routes all lab domains to it and nothing else. It routes by Host, limits
+each visitor to 20 requests a second (burst 200) over all demos together,
+keeps a circuit breaker per demo (connection failures, timeouts and
+`/healthz` probes every 5 s; a demo answering 5xx on purpose does not trip
+it), logs every request as JSON without client addresses and serves its own
+live traffic page on `gateway.easlkad.live` (locally :8087) with an echo
+route to hit a 429 and an in-process canary to break. The demos keep their
+own limits and read the client address from the `X-Real-IP` the gateway
+sets; it removes every client IP header a visitor sends.
+
+Two configs are baked into the image and checked at build time:
+`deploy/gateway.json` (production, by Host, client IP from
+`CF-Connecting-IP`) and `deploy/gateway.local.json` (by port, from the
+edge's `X-Real-IP`); the local compose file picks the second. The admin port
+(:9087, `/metrics` in Prometheus format and `/healthz`) is reachable on the
+lab network only. 64 MB, 0.5 CPU.
+
+`cmd/gateway/Dockerfile` copies gateway's and throttle's `go.mod` and Go
+packages side by side (gateway uses a `replace`), runs gateway's vet and
+tests and adds `labcheck`.
+
+```sh
+node scripts/check-gateway.mjs      # browser check, stack running; breaks the canary
+```
+
+`verify.sh` checks isolation and the container settings, that both configs
+share every policy, that every port is served through the gateway, that the
+admin port is not published but answers on the lab network, that a method a
+route does not allow stops at the gateway, the echo's 429 with its headers
+(a spoofed `X-Real-IP` gets no new budget), and that stopping jobradar opens
+its breaker (themed 503 with `Retry-After`) and starting it closes it again.
+
 ## Deploy
 
 `compose.yaml` describes the services with their limits (CPU, memory,
 pids), read-only root filesystems, dropped capabilities and networks.
-Traffic arrives through a Cloudflare Tunnel and Traefik.
-The dashboard domain is `conveyor.easlkad.live`, routed to `conveyor:8080`;
-the jobradar demo is `jobradar.easlkad.live`, routed to `jobradar:8080`;
-the relay demo is `relay.easlkad.live`, routed to `relay:8080`; the throttle
-demo is `throttle.easlkad.live`, routed to `throttle:8080`; the quorum demo
-is `quorum.easlkad.live`, routed to `quorum:8080`. Set
+Traffic arrives through a Cloudflare Tunnel and Traefik, which routes every
+lab domain to `gateway:8080`: `lab`, `impact`, `conveyor`, `jobradar`,
+`relay`, `throttle`, `quorum` and `gateway` `.easlkad.live`. No demo has a
+domain of its own any more; the gateway picks the demo by Host. Set
 `RELAY_DB_PASSWORD` (the relay role's password) next to `SHOWCASE_DB_PASSWORD`,
 and `QUORUM_TOKEN` (shared by the quorum nodes, supervisors and page).
 Because jobradar is private, its build context must be provided at deploy

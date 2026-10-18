@@ -148,6 +148,27 @@ var projects = []Project{
 		DemoURL: "https://quorum.easlkad.live",
 	},
 	{
+		Slug:    "gateway",
+		Name:    "gateway",
+		Tagline: "The reverse proxy in front of every demo on this site: rate limits, circuit breakers and a live traffic page.",
+		Status:  StatusLive,
+		Stack:   []string{"Go", "net/http", "Prometheus"},
+		Story: []string{
+			"Every request to this site and its demos passes through one small Go reverse proxy before it reaches them. It routes by Host, enforces each route's methods, body size and timeout, removes hop-by-hop headers, keeps the upstreams' own headers from leaking out, and believes a client IP or X-Forwarded header only from a trusted proxy. Server-sent event streams pass through unbuffered, and on shutdown the gateway ends them first so the remaining requests can finish.",
+			"Rate limits come from throttle, my rate limiting library: a loose limit per client address over everything, and policies per route where one is needed, answered with 429, RateLimit headers and Retry-After. Each demo has a circuit breaker that watches connection failures and timeouts in a sliding window and probes the demo's health endpoint on its own; when it opens, visitors get a themed 503 at once instead of waiting on a dead backend, and one request at a time decides when to close it again.",
+			"Every request is logged as one JSON line with its route, path template, status, duration and the limit or breaker decision. Client addresses never reach the log: they are replaced by a keyed hash whose key lives in memory only and changes every day. Prometheus metrics are on a separate admin port that nothing routes to.",
+			"The traffic page shows the last five minutes of every route: requests per second by outcome, p50 and p95 latency, 429s and each breaker's state. You can fire a burst at the gateway's own echo route to run into your own 429, or break a canary upstream inside the gateway and watch its breaker open, probe and close. Neither touches a real demo.",
+		},
+		Highlights: []string{
+			"Standard library reverse proxy: Host routing, header hygiene, trusted proxies, request IDs, streaming",
+			"Rate limits per client and per route from throttle, with RateLimit headers and Retry-After",
+			"Circuit breaker per upstream: passive failure ratio and active health checks, tested with a fake clock",
+			"JSON access log without client IPs, Prometheus metrics on an admin port",
+			"Live demo: watch the site's traffic, hit your own 429 and trip a breaker",
+		},
+		DemoURL: "https://gateway.easlkad.live",
+	},
+	{
 		Slug:    "showcase",
 		Name:    "this site",
 		Tagline: "A small Go server on my home server, isolated from everything else on it.",
@@ -155,7 +176,7 @@ var projects = []Project{
 		Stack:   []string{"Go", "Docker", "Coolify", "Traefik", "Cloudflare Tunnel"},
 		Story: []string{
 			"The site itself is part of the portfolio. It is a Go standard library server with embedded templates and no external dependencies, built into a distroless image and deployed with Coolify.",
-			"It runs on a home server next to private services, so isolation is not optional. Requests arrive through a Cloudflare Tunnel and Traefik; the container sits on its own internal Docker network with CPU and memory limits and cannot open a connection to the home network, the host or the internet.",
+			"It runs on a home server next to private services, so isolation is not optional. Requests arrive through a Cloudflare Tunnel, Traefik and the gateway; the container sits on its own internal Docker network with CPU and memory limits and cannot open a connection to the home network, the host or the internet.",
 			"That claim is tested, not assumed: the binary has a -netcheck mode that tries to reach the router, the host's ports and the internet from inside the running container and fails if anything answers.",
 			"The impact demo has to download from GitHub, so it gets exactly one way out: a small CONNECT proxy, also written in Go, that opens TLS tunnels to github.com and api.github.com only. It resolves names itself and refuses any address that is not public, so a DNS answer pointing at the home network goes nowhere.",
 		},

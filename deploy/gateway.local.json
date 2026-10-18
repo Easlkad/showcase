@@ -1,0 +1,33 @@
+{
+  "admin": ":9087",
+  "home": "http://localhost:8080/",
+  "trusted_proxies": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
+  "client_ip_header": "X-Real-IP",
+  "upstream_ip_header": "X-Real-IP",
+  "ip_limit": { "rate": 20, "burst": 200 },
+  "routes": [
+    { "name": "site", "listen": [":8080"], "upstream": "http://site:8080" },
+    {
+      "name": "impact", "listen": [":8081"], "upstream": "http://impact:8080",
+      "methods": ["GET", "HEAD", "POST"], "timeout": "60s", "max_body_bytes": 65536
+    },
+    {
+      "name": "conveyor", "listen": [":8082"], "upstream": "http://conveyor:8080",
+      "methods": ["GET", "HEAD", "POST"], "max_body_bytes": 65536
+    },
+    { "name": "jobradar", "listen": [":8083"], "upstream": "http://jobradar:8080" },
+    {
+      "name": "relay", "listen": [":8084"], "upstream": "http://relay:8080",
+      "methods": ["GET", "HEAD", "POST"], "max_body_bytes": 65536
+    },
+    {
+      "name": "throttle", "listen": [":8085"], "upstream": "http://throttle:8080",
+      "methods": ["GET", "HEAD", "POST"], "max_body_bytes": 65536
+    },
+    {
+      "name": "quorum", "listen": [":8086"], "upstream": "http://quorum:8080",
+      "methods": ["GET", "HEAD", "POST"], "max_body_bytes": 65536
+    }
+  ],
+  "panel": { "listen": [":8087"] }
+}

@@ -14,7 +14,8 @@ docker compose -f compose.yaml -f compose.local.yaml exec -T conveyor /conveyord
 docker compose -f compose.yaml -f compose.local.yaml exec -T impact impactdemo -netcheck
 docker compose -f compose.yaml -f compose.local.yaml exec -T jobradar /labcheck -netcheck
 # jobradar demo: read-only through the edge, and no personal data in the image.
-curl -fsS http://localhost:8083/ | grep -q 'Read-only demo'
+page=$(curl -fsS http://localhost:8083/)
+[[ $page == *'Read-only demo'* ]] || { echo "jobradar: unexpected home page"; exit 1; }
 for path in /jobs/1/status /jobs/1/notes /jobs/1/tailor /refresh; do
   code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -d status=rejected "http://localhost:8083$path")
   [ "$code" -ge 400 ] || { echo "POST $path answered $code"; exit 1; }
@@ -125,3 +126,48 @@ dc restart quorum-node$other >/dev/null
 quorum_wait "any(.nodes[]; .id == $other and .up and .status.started != $started and .status.data.apple == \"$value\")" 40
 [ "$(curl -fsS -H 'Accept: application/json' -d key=apple http://localhost:8086/read | jq -r .value)" = "$value" ]
 echo "quorum checks passed"
+# gateway: every demo above was reached through it. Isolated, read-only, on
+# the lab network only; its admin port answers there and nowhere else, and
+# the production config (by Host) and the local one (by port) share every
+# policy.
+dc exec -T gateway /labcheck -netcheck
+got=$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Memory}} {{.Config.User}} {{len .Mounts}} {{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$(dc ps -q gateway)")
+[ "$got" = "true 67108864 nonroot:nonroot 0 showcase-lab" ] || { echo "gateway: container settings: $got"; exit 1; }
+policies() { jq -S 'del(.listen, .home, .client_ip_header) | .routes |= map(del(.listen, .hosts)) | .panel |= del(.listen, .hosts)' "$1"; }
+diff <(policies deploy/gateway.json) <(policies deploy/gateway.local.json) || { echo "gateway: the two configs' policies differ"; exit 1; }
+for port in 8080 8081 8082 8083 8084 8085 8086 8087; do
+  head=$(curl -fsS -D - -o /dev/null "http://localhost:$port/")
+  grep -qi '^x-request-id: [0-9a-f]' <<<"$head" || { echo "gateway: :$port is not served through it"; exit 1; }
+done
+if curl -s -o /dev/null --max-time 3 http://localhost:9087/metrics; then echo "gateway: admin port published"; exit 1; fi
+[ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8087/metrics)" = 404 ] || { echo "gateway: /metrics on the panel"; exit 1; }
+metrics=$(dc exec -T edge wget -q -T 3 -O - http://gateway:9087/metrics)
+[[ $metrics == *'gateway_requests_total{route="quorum"'* && $metrics == *'gateway_breaker_state{'* ]] || { echo "gateway: no metrics"; exit 1; }
+# Methods a route does not allow stop at the gateway.
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X PATCH http://localhost:8084/api/endpoints/1)" = 405 ] || { echo "gateway: PATCH reached relay"; exit 1; }
+# The panel's echo: its own tight limit, 429 with the headers, and a client
+# that sends its own X-Real-IP does not get a new budget.
+hdr=$(mktemp); codes=""
+for i in $(seq 8); do codes+="$(curl -s -D "$hdr" -o /dev/null -w '%{http_code}' -H "X-Real-IP: 203.0.113.$i" http://localhost:8087/demo/echo) "; done
+headers=$(tr A-Z a-z < "$hdr"); rm -f "$hdr"
+[[ $codes == *"200 "* && $codes == *"429 " ]] || { echo "gateway: echo not limited: $codes"; exit 1; }
+[[ $headers == *"retry-after: "* && $headers == *"ratelimit-remaining: 0"* ]] || { echo "gateway: no 429 headers: $headers"; exit 1; }
+# A demo that goes down: health checks open its breaker and visitors get the
+# themed 503 at once; once it is back, the breaker closes again. jobradar
+# keeps no state, so stopping it costs nothing.
+gw_breaker() { # route, state, timeout in seconds
+  local end=$((SECONDS + $3))
+  until [ "$(curl -fsS http://localhost:8087/api/stats | jq -r ".routes[] | select(.name == \"$1\") | .breaker")" = "$2" ]; do
+    [ $SECONDS -lt $end ] || { echo "gateway: $1 breaker not $2"; exit 1; }
+    sleep 1
+  done
+}
+dc stop jobradar >/dev/null
+gw_breaker jobradar open 40
+page=$(curl -s -D - -H 'Accept: text/html' http://localhost:8083/)
+[[ $page == "HTTP/1.1 503"* && $page == *"giving it a moment to recover"* ]] || { echo "gateway: open breaker answered: ${page:0:200}"; exit 1; }
+tr A-Z a-z <<<"$page" | grep -q '^retry-after: [1-9]' || { echo "gateway: 503 without Retry-After"; exit 1; }
+dc start jobradar >/dev/null
+gw_breaker jobradar closed 120
+[ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8083/)" = 200 ] || { echo "gateway: jobradar not back"; exit 1; }
+echo "gateway checks passed"

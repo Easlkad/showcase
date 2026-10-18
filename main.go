@@ -61,6 +61,9 @@ func serve(addr string, logger *slog.Logger) error {
 	if u := os.Getenv("QUORUM_URL"); u != "" {
 		cfg.DemoURLs["quorum"] = u
 	}
+	if u := os.Getenv("GATEWAY_URL"); u != "" {
+		cfg.DemoURLs["gateway"] = u
+	}
 	handler, err := site.New(cfg)
 	if err != nil {
 		return err
