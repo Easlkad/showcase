@@ -1,4 +1,4 @@
-# The whole showcase: site, impact, conveyor, jobradar, relay, throttle, dedicated Postgres and egress, with
+# The whole showcase: site, impact, conveyor, jobradar, relay, throttle, quorum, dedicated Postgres and egress, with
 # their limits and networks. Locally, add compose.local.yaml for an edge
 # proxy that publishes ports (internal networks cannot publish any).
 #
@@ -15,6 +15,34 @@ x-hardening: &hardening
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   restart: unless-stopped
+
+x-quorum-build: &quorum-build
+  context: .
+  dockerfile: cmd/quorumdemo/Dockerfile
+  additional_contexts: { quorum: ../quorum }
+
+x-quorum-peers: &quorum-peers 1=http://quorum-node1:8080,2=http://quorum-node2:8080,3=http://quorum-node3:8080
+
+# A quorum cluster member; the supervisor and its node share the container's
+# limits (two processes, GOMEMLIMIT applies to each).
+x-quorum-node: &quorum-node
+  <<: *hardening
+  build: *quorum-build
+  entrypoint: [/quorum]
+  networks: [lab]
+  environment:
+    QUORUM_TOKEN: ${QUORUM_TOKEN:-local-quorum-only}
+    GOMEMLIMIT: 24MiB
+  healthcheck:
+    test: [CMD, /labcheck, -healthcheck, -addr, ":8081"]
+    interval: 30s
+    timeout: 3s
+    start_period: 10s
+    retries: 3
+  stop_grace_period: 10s
+  mem_limit: 64m
+  cpus: 0.25
+  pids_limit: 64
 
 services:
   site:
@@ -152,6 +180,41 @@ services:
     cpus: 0.25
     pids_limit: 32
 
+  # quorum: three Raft nodes and the page that watches them. Each node
+  # container runs a supervisor (PID 1) that starts the node as its own child
+  # process, kills it when the page asks (shared token, no Docker socket) and
+  # restarts it from its own volume. Nodes and supervisors are reachable only
+  # on the lab network; the edge routes to the page alone.
+  quorum-node1:
+    <<: *quorum-node
+    command: [supervise, -admin, ":8081", --, -id, "1", -peers, *quorum-peers, -listen, ":8080", -data, /data]
+    volumes: [quorum-node1:/data]
+  quorum-node2:
+    <<: *quorum-node
+    command: [supervise, -admin, ":8081", --, -id, "2", -peers, *quorum-peers, -listen, ":8080", -data, /data]
+    volumes: [quorum-node2:/data]
+  quorum-node3:
+    <<: *quorum-node
+    command: [supervise, -admin, ":8081", --, -id, "3", -peers, *quorum-peers, -listen, ":8080", -data, /data]
+    volumes: [quorum-node3:/data]
+
+  quorum:
+    <<: *hardening
+    build: *quorum-build
+    networks: [lab]
+    environment:
+      QUORUM_NODES: *quorum-peers
+      QUORUM_ADMINS: 1=http://quorum-node1:8081,2=http://quorum-node2:8081,3=http://quorum-node3:8081
+      QUORUM_TOKEN: ${QUORUM_TOKEN:-local-quorum-only}
+      SITE_URL: ${SITE_URL:-https://lab.easlkad.live}
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-CF-Connecting-IP}
+      TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+      GOMEMLIMIT: 32MiB
+    mem_limit: 48m
+    cpus: 0.25
+    pids_limit: 32
+    depends_on: [quorum-node1, quorum-node2, quorum-node3]
+
   postgres:
     <<: *hardening
     image: postgres:18.6-alpine
@@ -195,3 +258,6 @@ networks:
 volumes:
   impact-data:
   showcase-db:
+  quorum-node1:
+  quorum-node2:
+  quorum-node3:

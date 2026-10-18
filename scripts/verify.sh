@@ -67,3 +67,61 @@ headers=$(tr A-Z a-z < "$hdr"); rm -f "$jar" "$hdr"
 [[ $codes == "303 303 303 303 303 303 303 303 303 303 "*"429 " ]] || { echo "throttle: posts not limited: $codes"; exit 1; }
 [[ $headers == *"retry-after: 1"* && $headers == *"ratelimit-remaining: 0"* ]] || { echo "throttle: no 429 headers: $headers"; exit 1; }
 echo "throttle checks passed"
+# quorum demo: three Raft nodes, each under its own supervisor in its own
+# container, and the page. Only the page is routed; nodes and supervisors
+# answer on the lab network with the token alone.
+dc() { docker compose -f compose.yaml -f compose.local.yaml "$@"; }
+qtoken=${QUORUM_TOKEN:-local-quorum-only}
+dc exec -T quorum /labcheck -netcheck
+dc exec -T quorum-node1 /labcheck -netcheck
+[ "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Memory}} {{.Config.User}} {{len .Mounts}}' "$(dc ps -q quorum)")" = "true 50331648 nonroot:nonroot 0" ] \
+  || { echo "quorum: unexpected page container settings"; exit 1; }
+for n in 1 2 3; do
+  got=$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Memory}} {{.Config.User}} {{range .Mounts}}{{.Type}}:{{.Destination}} {{end}}{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$(dc ps -q quorum-node$n)")
+  [ "$got" = "true 67108864 nonroot:nonroot volume:/data showcase-lab" ] || { echo "quorum: node $n settings: $got"; exit 1; }
+done
+page=$(curl -fsS http://localhost:8086/)
+[[ $page == *"Three Raft nodes. Kill the leader."* ]] || { echo "quorum: unexpected home page"; exit 1; }
+[ "$(curl -fsS http://localhost:8086/healthz)" = ok ]
+# The edge reaches no node or supervisor route, even with the token.
+for path in /status /process /kv /raft /admin/isolate; do
+  for method in GET POST; do
+    code=$(curl -s -o /dev/null -w '%{http_code}' -X $method -H "Authorization: Bearer $qtoken" "http://localhost:8086$path")
+    [ "$code" -ge 400 ] || { echo "quorum: $method $path through the edge answered $code"; exit 1; }
+  done
+done
+for url in http://quorum-node1:8081/process http://quorum-node1:8080/status; do
+  if dc exec -T edge wget -q -T 3 -O /dev/null "$url"; then echo "quorum: $url answers without the token"; exit 1; fi
+  dc exec -T edge wget -q -T 3 -O /dev/null --header "Authorization: Bearer $qtoken" "$url"
+done
+code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.example' -d node=1 http://localhost:8086/kill)
+[ "$code" = 403 ] || { echo "quorum: cross-origin kill answered $code"; exit 1; }
+quorum_wait() { # jq condition on the page's state, timeout in seconds
+  local end=$((SECONDS + $2))
+  until [ "$(curl -fsS http://localhost:8086/api/state | jq -r "$1")" = true ]; do
+    if [ $SECONDS -ge $end ]; then
+      echo "quorum: timed out waiting for $1"
+      curl -fsS http://localhost:8086/api/state | jq -c '[.nodes[] | {id, up, status: .status.state, term: .status.term, data: .status.data, process: .process}]'
+      exit 1
+    fi
+    sleep 0.5
+  done
+}
+quorum_wait '.leader > 0' 20
+value="verify-$RANDOM"
+[ "$(curl -fsS -H 'Accept: application/json' -d key=apple -d "value=$value" http://localhost:8086/write | jq -r .ok)" = true ]
+quorum_wait "all(.nodes[]; .status.data.apple == \"$value\")" 10
+# Kill the leader through its supervisor (not the page, whose shared cooldown
+# the browser check needs): another leader is elected, the killed node comes
+# back from its volume and still holds the value.
+lead=$(curl -fsS http://localhost:8086/api/state | jq .leader)
+dc exec -T edge wget -q -T 3 -O /dev/null --header "Authorization: Bearer $qtoken" --post-data= "http://quorum-node$lead:8081/kill"
+quorum_wait ".leader > 0 and .leader != $lead" 20
+quorum_wait "any(.nodes[]; .id == $lead and .up and .process.state == \"running\" and .process.restarts >= 1 and .status.data.apple == \"$value\")" 40
+# Restart a whole node container: the data comes back from the volume.
+other=$(( lead % 3 + 1 ))
+started=$(curl -fsS http://localhost:8086/api/state | jq ".nodes[] | select(.id == $other) | .status.started")
+dc restart quorum-node$other >/dev/null
+quorum_wait "any(.nodes[]; .id == $other and .up and .status.started != $started and .status.data.apple == \"$value\")" 40
+[ "$(curl -fsS -H 'Accept: application/json' -d key=apple http://localhost:8086/read | jq -r .value)" = "$value" ]
+echo "quorum checks passed"

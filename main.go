@@ -58,6 +58,9 @@ func serve(addr string, logger *slog.Logger) error {
 	if u := os.Getenv("THROTTLE_URL"); u != "" {
 		cfg.DemoURLs["throttle"] = u
 	}
+	if u := os.Getenv("QUORUM_URL"); u != "" {
+		cfg.DemoURLs["quorum"] = u
+	}
 	handler, err := site.New(cfg)
 	if err != nil {
 		return err

@@ -27,7 +27,7 @@ nginx standing in for Traefik:
 ```sh
 docker compose -f compose.yaml -f compose.local.yaml up --build
 # site :8080, impact :8081, conveyor dashboard :8082, jobradar demo :8083,
-# relay demo :8084, throttle demo :8085
+# relay demo :8084, throttle demo :8085, quorum demo :8086
 ```
 
 ## Network isolation
@@ -259,6 +259,35 @@ node scripts/check-throttle.mjs     # browser check, stack running
 cross-origin post is refused, and that posts are limited per visitor even
 when the client sends its own `X-Real-IP`.
 
+## quorum demo
+
+quorum (`../quorum`, a Raft key-value store) runs as a real three-node
+cluster: `quorum-node1..3` each run `quorum supervise`, which starts the node
+as its own child process, kills it with SIGKILL when the page asks and
+restarts it a few seconds later from the container's own volume (`/data`:
+the node's write-ahead log and snapshot). Killing needs the shared
+`QUORUM_TOKEN`, never the Docker socket. The `quorum` service is the page:
+it polls every node and supervisor four times a second and lets visitors
+read and write six fixed keys, kill a node or cut one off from its peers for
+15 s; kill and cut share one 30 s cooldown for everyone. Node and supervisor
+ports are on the `lab` network only, behind the token; the edge routes to
+the page alone. Nodes get 64 MB and 0.25 CPU each (supervisor and node
+together), the page 48 MB and 0.25 CPU.
+
+`cmd/quorumdemo/Dockerfile` builds both binaries into one image from
+quorum's `go.mod` and Go packages (no dependencies), runs its vet and
+short tests and adds `labcheck`; the nodes override the entrypoint.
+
+```sh
+node scripts/check-quorum.mjs       # browser check, stack running
+```
+
+`verify.sh` checks isolation (`-netcheck`) and the container settings, that
+no node or supervisor route is reachable through the edge and none answers
+on the lab network without the token, that a cross-origin kill is refused,
+and that a write survives killing the leader (a new one is elected, the
+killed node comes back holding it) and restarting a node's container.
+
 ## Deploy
 
 `compose.yaml` describes the services with their limits (CPU, memory,
@@ -267,8 +296,10 @@ Traffic arrives through a Cloudflare Tunnel and Traefik.
 The dashboard domain is `conveyor.easlkad.live`, routed to `conveyor:8080`;
 the jobradar demo is `jobradar.easlkad.live`, routed to `jobradar:8080`;
 the relay demo is `relay.easlkad.live`, routed to `relay:8080`; the throttle
-demo is `throttle.easlkad.live`, routed to `throttle:8080`. Set
-`RELAY_DB_PASSWORD` (the relay role's password) next to `SHOWCASE_DB_PASSWORD`.
+demo is `throttle.easlkad.live`, routed to `throttle:8080`; the quorum demo
+is `quorum.easlkad.live`, routed to `quorum:8080`. Set
+`RELAY_DB_PASSWORD` (the relay role's password) next to `SHOWCASE_DB_PASSWORD`,
+and `QUORUM_TOKEN` (shared by the quorum nodes, supervisors and page).
 Because jobradar is private, its build context must be provided at deploy
 time (for example a deploy key or an image built elsewhere); that choice is
 still open.

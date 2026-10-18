@@ -127,6 +127,27 @@ var projects = []Project{
 		DemoURL: "https://throttle.easlkad.live",
 	},
 	{
+		Slug:    "quorum",
+		Name:    "quorum",
+		Tagline: "A Raft key-value store written from the paper, without a Raft library, tested with a deterministic simulation.",
+		Status:  StatusLive,
+		Stack:   []string{"Go", "Raft"},
+		Story: []string{
+			"Raft is how etcd, Consul and CockroachDB keep several copies of their data in agreement while machines crash and networks split. quorum implements it from the paper: leader election with randomized timeouts, log replication with the commit rule that survives the paper's Figure 8 scenario, persisted terms and votes, log compaction with snapshots and InstallSnapshot, and on top a key-value store with exactly-once writes and linearizable reads through ReadIndex.",
+			"The consensus core is a pure state machine with no goroutines, clocks or sockets, so the same code runs in a deterministic simulator and behind real HTTP. The simulator drives timeouts, message delays, drops, duplicates, crashes and partitions from one seed and checks Raft's safety properties after every event; key-value histories recorded under those faults go through a linearizability checker written for this project. Any failure replays from its seed. Thousands of seeds pass, and deliberately broken variants of the code are caught.",
+			"A real node writes a checksummed write-ahead log, synced before any message leaves, and keeps the latest snapshot in a file replaced atomically; on restart it cuts off a torn tail and refuses anything else that is damaged. Each node here runs in its own container with its own volume, under a supervisor that can kill it and bring it back from disk.",
+			"In the demo you watch three nodes and every message between them, write and read keys, kill the leader and see another one elected while your data stays, or cut a node off the network and watch it fall behind and catch up. The kill and cut buttons are shared by every visitor and rest 30 seconds after each use.",
+		},
+		Highlights: []string{
+			"Raft from the paper: elections, replication, persistence, snapshots and InstallSnapshot",
+			"Deterministic simulation: one seed replays any failure, safety invariants checked after every event",
+			"Linearizability checker (Wing & Gong with Lowe's memoization) over histories recorded under faults",
+			"Checksummed write-ahead log and atomic snapshot files, recovery tested at every byte of a torn write",
+			"Live demo: kill the leader or cut a node off and watch the cluster recover",
+		},
+		DemoURL: "https://quorum.easlkad.live",
+	},
+	{
 		Slug:    "showcase",
 		Name:    "this site",
 		Tagline: "A small Go server on my home server, isolated from everything else on it.",
