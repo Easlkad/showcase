@@ -1,0 +1,29 @@
+{
+  "page": {
+    "home": "http://localhost:8080",
+    "relay_events": "http://localhost:8084/events/",
+    "canary": { "target": "canary", "break_url": "http://gateway:8087/demo/canary/break" }
+  },
+  "targets": [
+    { "name": "site", "title": "Site", "kind": "http", "url": "http://gateway:8080/" },
+    { "name": "site-direct", "kind": "http", "url": "http://site:8080/healthz", "upstream_of": "site" },
+    { "name": "impact", "title": "impact", "kind": "http", "url": "http://gateway:8081/" },
+    { "name": "impact-direct", "kind": "http", "url": "http://impact:8080/healthz", "upstream_of": "impact" },
+    { "name": "conveyor", "title": "conveyor", "kind": "http", "url": "http://gateway:8082/" },
+    { "name": "conveyor-direct", "kind": "http", "url": "http://conveyor:8080/healthz", "upstream_of": "conveyor" },
+    { "name": "jobradar", "title": "jobradar", "kind": "http", "url": "http://gateway:8083/" },
+    { "name": "jobradar-direct", "kind": "http", "url": "http://jobradar:8080/healthz", "upstream_of": "jobradar" },
+    { "name": "relay", "title": "relay", "kind": "http", "url": "http://gateway:8084/healthz" },
+    { "name": "relay-direct", "kind": "http", "url": "http://relay:8080/healthz", "upstream_of": "relay" },
+    { "name": "throttle", "title": "throttle", "kind": "http", "url": "http://gateway:8085/" },
+    { "name": "throttle-direct", "kind": "http", "url": "http://throttle:8080/healthz", "upstream_of": "throttle" },
+    { "name": "quorum", "title": "quorum", "kind": "http", "url": "http://gateway:8086/" },
+    { "name": "quorum-direct", "kind": "http", "url": "http://quorum:8080/healthz", "upstream_of": "quorum" },
+    { "name": "gateway", "title": "gateway", "kind": "http", "url": "http://gateway:8087/" },
+    { "name": "gateway-direct", "kind": "http", "url": "http://gateway:9087/healthz", "upstream_of": "gateway" },
+    {
+      "name": "canary", "title": "Canary", "kind": "http", "url": "http://gateway:8087/demo/canary",
+      "body_contains": "\"healthy\"", "interval": "5s", "timeout": "2s", "slow_after": "500ms", "fail_after": 2
+    }
+  ]
+}

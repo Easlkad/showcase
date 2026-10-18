@@ -135,7 +135,7 @@ got=$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Memory}} {
 [ "$got" = "true 67108864 nonroot:nonroot 0 showcase-lab" ] || { echo "gateway: container settings: $got"; exit 1; }
 policies() { jq -S 'del(.listen, .home, .client_ip_header) | .routes |= map(del(.listen, .hosts)) | .panel |= del(.listen, .hosts)' "$1"; }
 diff <(policies deploy/gateway.json) <(policies deploy/gateway.local.json) || { echo "gateway: the two configs' policies differ"; exit 1; }
-for port in 8080 8081 8082 8083 8084 8085 8086 8087; do
+for port in 8080 8081 8082 8083 8084 8085 8086 8087 8088; do
   head=$(curl -fsS -D - -o /dev/null "http://localhost:$port/")
   grep -qi '^x-request-id: [0-9a-f]' <<<"$head" || { echo "gateway: :$port is not served through it"; exit 1; }
 done
@@ -171,3 +171,39 @@ dc start jobradar >/dev/null
 gw_breaker jobradar closed 120
 [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8083/)" = 200 ] || { echo "gateway: jobradar not back"; exit 1; }
 echo "gateway checks passed"
+# pulse: isolated, read-only, its own database role. Only the page is routed;
+# relay's webhooks come in on :9088 on the lab network and must be signed,
+# and relay's publish API on :8090 needs the key. Every demo, checked through
+# the gateway and directly, is up. The canary is left alone here: the browser
+# check breaks it, and the gateway's cooldown allows one break a minute.
+dc exec -T pulse /labcheck -netcheck
+got=$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Memory}} {{.Config.User}} {{len .Mounts}} {{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$(dc ps -q pulse)")
+[ "$got" = "true 67108864 nonroot:nonroot 0 showcase-lab" ] || { echo "pulse: container settings: $got"; exit 1; }
+page=$(curl -fsS http://localhost:8088/)
+[[ $page == *"Is every demo up?"* && $page == *"Break the canary"* && $page != *whsec_* ]] || { echo "pulse: unexpected page"; exit 1; }
+[ "$(curl -fsS http://localhost:8088/healthz)" = ok ]
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8088/hooks/relay)" = 404 ] || { echo "pulse: webhook route through the edge"; exit 1; }
+if curl -s -o /dev/null --max-time 3 http://localhost:9088/; then echo "pulse: hook port published"; exit 1; fi
+code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.example' http://localhost:8088/canary/break)
+[ "$code" = 403 ] || { echo "pulse: cross-origin break answered $code"; exit 1; }
+hook=$(dc exec -T edge wget -S -q -T 3 -O /dev/null --header 'Content-Type: application/json' --post-data='{"type":"pulse.incident.opened"}' http://pulse:9088/hooks/relay 2>&1 || true)
+[[ $hook == *" 401 "* ]] || { echo "pulse: unsigned webhook: $hook"; exit 1; }
+api=$(dc exec -T edge wget -S -q -T 3 -O /dev/null --header 'Content-Type: application/json' --post-data='{}' http://relay:8090/api/events 2>&1 || true)
+[[ $api == *" 401 "* ]] || { echo "relay: publish API without the key: $api"; exit 1; }
+pulse_sql() {
+  dc exec -T postgres psql -tA "postgresql://pulse:${PULSE_DB_PASSWORD:-local-pulse-only}@127.0.0.1/showcase" -c "$1" 2>&1
+}
+[ "$(pulse_sql "SELECT rolsuper OR rolcreaterole OR rolcreatedb FROM pg_roles WHERE rolname = current_user")" = f ]
+[ "$(pulse_sql "SELECT current_schema() || ' ' || count(*) FROM pg_tables WHERE schemaname = 'pulse' AND tableowner = 'pulse'")" != "pulse 0" ]
+for table in public.conveyor_jobs relay.relay_endpoints; do
+  denied=$(pulse_sql "SELECT count(*) FROM $table" || true)
+  [[ $denied == *"permission denied"* ]] || { echo "pulse: the pulse role can read $table: $denied"; exit 1; }
+done
+end=$((SECONDS + 150))
+until status=$(dc exec -T pulse /pulse status -config /etc/pulse/pulse.local.json) \
+  && [ "$(awk 'NR > 1 && NF == 0 { exit } NR > 1 { print $2 }' <<<"$status" | sort -u)" = up ] \
+  && [ "$(awk 'NR > 1 && NF == 0 { exit } NR > 1' <<<"$status" | wc -l)" = 17 ]; do
+  [ $SECONDS -lt $end ] || { echo "pulse: not every target is up"; echo "$status"; exit 1; }
+  sleep 3
+done
+echo "pulse checks passed"

@@ -169,6 +169,28 @@ var projects = []Project{
 		DemoURL: "https://gateway.easlkad.live",
 	},
 	{
+		Slug:    "pulse",
+		Name:    "pulse",
+		Tagline: "The status page of this site: scheduled checks, uptime history and incidents that announce themselves.",
+		Status:  StatusLive,
+		Stack:   []string{"Go", "PostgreSQL", "conveyor", "relay"},
+		Story: []string{
+			"pulse checks every demo on this site from inside the lab network, twice: through the gateway, the way visitors reach it, and directly, past the gateway. When the first fails and the second does not, the page says so, and the problem is on the gateway path. HTTP checks never follow redirects, never use a proxy and report errors from a fixed vocabulary, so the public page cannot leak an address.",
+			"The checks are durable periodic jobs on conveyor, my Postgres job queue: one process is elected to schedule them, and after a crash it catches up. A burst of caught-up runs collapses into a single check, because each run first claims the target in the database. Single results are kept for 48 hours, then rolled up into hourly rows with a latency histogram, from which uptime and p50/p95 are computed for any window up to 90 days.",
+			"Each result runs an incident state machine in the same transaction: a few failed checks in a row open an incident, a few passing ones close it, and slow checks make a demo degraded instead of down. Every change writes a note and an outbox job in that transaction, and the job publishes the note to relay, my webhook delivery service. relay signs it and delivers it back to pulse, which checks the signature and shows the delivery next to the note.",
+			"The canary is a small upstream inside the gateway. Break it from the page and you can watch the whole cycle: the incident opens, relay delivers the signed notification, the canary heals and the incident closes. No real demo is touched.",
+		},
+		Highlights: []string{
+			"Checks scheduled as durable conveyor jobs, catch-up bursts collapsed by a claim in the database",
+			"Incident state machine with hysteresis and a degraded state, tested over every sequence",
+			"Transactional outbox: the result, the incident and the notification job commit together",
+			"Notifications delivered through relay as signed webhooks, the delivery verified and shown",
+			"Hourly rollups with latency histograms, 90-day uptime bars",
+			"Live demo: break the canary and watch an incident open, get announced and close",
+		},
+		DemoURL: "https://status.easlkad.live",
+	},
+	{
 		Slug:    "showcase",
 		Name:    "this site",
 		Tagline: "A small Go server on my home server, isolated from everything else on it.",

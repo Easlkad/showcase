@@ -28,6 +28,10 @@
     {
       "name": "quorum", "hosts": ["quorum.easlkad.live"], "upstream": "http://quorum:8080",
       "methods": ["GET", "HEAD", "POST"], "max_body_bytes": 65536
+    },
+    {
+      "name": "status", "hosts": ["status.easlkad.live"], "upstream": "http://pulse:8080",
+      "methods": ["GET", "HEAD", "POST"], "max_body_bytes": 1024
     }
   ],
   "panel": { "hosts": ["gateway.easlkad.live"] }

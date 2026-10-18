@@ -6,6 +6,7 @@ demos of my Go backend projects, served from my home server.
 | Service | What | Image |
 |---------|------|-------|
 | `cmd/gateway` | [gateway](#gateway): the reverse proxy every request goes through | distroless, ~29 MB, ~15 MB RAM |
+| `cmd/pulsedemo` | [pulse](#pulse): the status page, checks on conveyor, incidents through relay | distroless, nonroot |
 | `site` (repo root) | the project index, lab.easlkad.live | distroless, ~19 MB, ~5 MB RAM |
 | `cmd/impactdemo` | [impact](https://github.com/Easlkad/impact) live demo: paste a PR, get the report | alpine + git, ~51 MB, ~20 MB RAM idle |
 | `cmd/egress` | allowlist CONNECT proxy, the demos' only way out | distroless, ~15 MB, ~5 MB RAM |
@@ -29,7 +30,8 @@ gateway, which routes by port locally and by Host in production:
 ```sh
 docker compose -f compose.yaml -f compose.local.yaml up --build
 # site :8080, impact :8081, conveyor dashboard :8082, jobradar demo :8083,
-# relay demo :8084, throttle demo :8085, quorum demo :8086, gateway panel :8087
+# relay demo :8084, throttle demo :8085, quorum demo :8086, gateway panel :8087,
+# pulse status page :8088
 ```
 
 ## Network isolation
@@ -326,16 +328,56 @@ route does not allow stops at the gateway, the echo's 429 with its headers
 (a spoofed `X-Real-IP` gets no new budget), and that stopping jobradar opens
 its breaker (themed 503 with `Retry-After`) and starting it closes it again.
 
+## pulse
+
+pulse (`../pulse`, on `../conveyor`, notifying through `../relay`) is the
+status page on `status.easlkad.live` (locally :8088). It checks every demo
+every 30 s twice: through the gateway by Host, the way visitors reach it,
+and directly at the demo's `/healthz` (the gateway's at its admin port). The
+direct checks keep a status but open no incidents; the page shows them
+inside the public row and says when only the gateway path fails. The
+gateway's canary is checked every 5 s, and the page's button asks the
+gateway to break it (the cooldown is the gateway's, shared with its panel).
+
+Incidents are published to relay's publish-only API (`-api-addr :8090`,
+`RELAY_API_KEY`, lab network only); relay delivers them as signed webhooks
+to pulse's receiver on `:9088` (lab network only, `PULSE_WEBHOOK_SECRET`),
+and the page shows each delivery. The gateway routes to `:8080` alone.
+pulse's tables, conveyor's included, live in the `pulse` schema of the
+showcase Postgres, owned by the `pulse` role that the one-shot `pulse-db`
+creates (like `relay-db`). 64 MB, 0.25 CPU.
+
+Like the gateway, two configs are baked into the image and checked at build
+time: `deploy/pulse.json` (through the gateway by Host) and
+`deploy/pulse.local.json` (by port). `cmd/pulsedemo/Dockerfile` copies
+pulse's `go.mod` and packages next to conveyor and relay's `signing` and
+`verify` packages, runs pulse's vet and tests and adds `labcheck`.
+
+```sh
+node scripts/check-pulse.mjs        # browser check, stack running; breaks the canary
+```
+
+`verify.sh` checks isolation and the container settings, that the webhook
+route is not reachable through the edge and its port not published, that an
+unsigned webhook gets 401 and relay's publish API 401 without the key, that
+the pulse role can read neither the showcase's nor relay's tables, and that
+all 17 targets are up. The browser check plays the canary cycle: incident
+opened, delivered by relay with a valid signature, resolved, delivered.
+Run it a minute apart from `check-gateway.mjs`, which breaks the same canary.
+
 ## Deploy
 
 `compose.yaml` describes the services with their limits (CPU, memory,
 pids), read-only root filesystems, dropped capabilities and networks.
 Traffic arrives through a Cloudflare Tunnel and Traefik, which routes every
 lab domain to `gateway:8080`: `lab`, `impact`, `conveyor`, `jobradar`,
-`relay`, `throttle`, `quorum` and `gateway` `.easlkad.live`. No demo has a
+`relay`, `throttle`, `quorum`, `gateway` and `status` `.easlkad.live`. No demo has a
 domain of its own any more; the gateway picks the demo by Host. Set
 `RELAY_DB_PASSWORD` (the relay role's password) next to `SHOWCASE_DB_PASSWORD`,
-and `QUORUM_TOKEN` (shared by the quorum nodes, supervisors and page).
+and `QUORUM_TOKEN` (shared by the quorum nodes, supervisors and page). For
+pulse: `PULSE_DB_PASSWORD`, `RELAY_API_KEY` (pulse publishes to relay with it)
+and `PULSE_WEBHOOK_SECRET` (`whsec_` and 32 random bytes in base64; relay signs
+pulse's webhooks with it).
 Because jobradar is private, its build context must be provided at deploy
 time (for example a deploy key or an image built elsewhere); that choice is
 still open.

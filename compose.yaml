@@ -1,5 +1,5 @@
 # The whole showcase: the gateway in front, then site, impact, conveyor,
-# jobradar, relay, throttle, quorum, dedicated Postgres and egress, with
+# jobradar, relay, throttle, quorum, pulse, dedicated Postgres and egress, with
 # their limits and networks. Locally, add compose.local.yaml for an edge
 # proxy that publishes ports (internal networks cannot publish any).
 #
@@ -135,6 +135,9 @@ services:
   # in one process. The receivers listen on 127.0.0.1 inside the container;
   # the demo delivers nowhere else and visitors cannot add endpoints. Its
   # tables live in the relay schema, reachable only by the relay role.
+  # Besides, pulse publishes its incident notes to a publish-only API on
+  # :8090 (lab network only, nothing routes to it), and relay delivers them
+  # to pulse's receiver on :9088, signed with the secret both share.
   relay:
     <<: *hardening
     build:
@@ -142,10 +145,13 @@ services:
       dockerfile: cmd/relaydemo/Dockerfile
       additional_contexts: { conveyor: ../conveyor, relay: ../relay }
     networks: [lab]
+    command: [-api-addr, ":8090", -pulse, "http://pulse:9088/hooks/relay"]
     environment:
       DATABASE_URL: postgres://relay:${RELAY_DB_PASSWORD:-local-relay-only}@postgres:5432/showcase?sslmode=disable&search_path=relay&pool_max_conns=6
       SITE_URL: ${SITE_URL:-https://lab.easlkad.live}
       CLIENT_IP_HEADER: X-Real-IP
+      RELAY_API_KEY: ${RELAY_API_KEY:-local-relay-api-only}
+      PULSE_WEBHOOK_SECRET: ${PULSE_WEBHOOK_SECRET:-whsec_bG9jYWwtcHVsc2Utd2ViaG9vay1zZWNyZXQtb25seSE=}
       GOMEMLIMIT: 48MiB
     mem_limit: 64m
     cpus: 0.5
@@ -174,6 +180,59 @@ services:
         ALTER ROLE relay WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION CONNECTION LIMIT 10 PASSWORD :'pw';
         CREATE SCHEMA IF NOT EXISTS relay AUTHORIZATION relay;
         ALTER ROLE relay SET search_path = relay;
+        SQL
+    mem_limit: 32m
+    cpus: 0.25
+    pids_limit: 16
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  # pulse, the status page: checks every demo through the gateway and
+  # directly, on conveyor jobs in its own schema, opens and closes incidents
+  # and publishes them to relay, whose signed webhooks come back on :9088
+  # (lab network only; the gateway routes to :8080 alone). The page's canary
+  # button asks the gateway to break its canary; it touches no real demo.
+  pulse:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: cmd/pulsedemo/Dockerfile
+      additional_contexts: { conveyor: ../conveyor, relay: ../relay, pulse: ../pulse }
+    networks: [lab]
+    environment:
+      DATABASE_URL: postgres://pulse:${PULSE_DB_PASSWORD:-local-pulse-only}@postgres:5432/showcase?sslmode=disable&search_path=pulse&pool_max_conns=6
+      RELAY_API_URL: http://relay:8090
+      RELAY_API_KEY: ${RELAY_API_KEY:-local-relay-api-only}
+      PULSE_WEBHOOK_SECRET: ${PULSE_WEBHOOK_SECRET:-whsec_bG9jYWwtcHVsc2Utd2ViaG9vay1zZWNyZXQtb25seSE=}
+      GOMEMLIMIT: 48MiB
+    stop_grace_period: 10s
+    mem_limit: 64m
+    cpus: 0.25
+    pids_limit: 64
+    depends_on:
+      pulse-db: { condition: service_completed_successfully }
+
+  # One-shot, like relay-db: the pulse role (at most ten connections) and
+  # its own schema, which also holds pulse's conveyor tables.
+  pulse-db:
+    <<: *hardening
+    image: postgres:18.6-alpine
+    restart: "no"
+    networks: [lab]
+    environment:
+      PGHOST: postgres
+      PGUSER: showcase
+      PGDATABASE: showcase
+      PGPASSWORD: ${SHOWCASE_DB_PASSWORD:-local-showcase-only}
+      PULSE_DB_PASSWORD: ${PULSE_DB_PASSWORD:-local-pulse-only}
+    entrypoint: [sh, -c]
+    command:
+      - |
+        psql -v ON_ERROR_STOP=1 -v pw="$$PULSE_DB_PASSWORD" <<'SQL'
+        SELECT 'CREATE ROLE pulse' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'pulse') \gexec
+        ALTER ROLE pulse WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION CONNECTION LIMIT 10 PASSWORD :'pw';
+        CREATE SCHEMA IF NOT EXISTS pulse AUTHORIZATION pulse;
+        ALTER ROLE pulse SET search_path = pulse;
         SQL
     mem_limit: 32m
     cpus: 0.25
