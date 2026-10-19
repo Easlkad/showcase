@@ -11,7 +11,9 @@ ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-trimpath
 WORKDIR /quorum
 COPY --from=quorum go.mod ./
 COPY --from=quorum raft ./raft
+COPY --from=quorum rsm ./rsm
 COPY --from=quorum kv ./kv
+COPY --from=quorum ledger ./ledger
 COPY --from=quorum storage ./storage
 COPY --from=quorum cluster ./cluster
 COPY --from=quorum internal ./internal
