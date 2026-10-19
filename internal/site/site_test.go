@@ -124,3 +124,31 @@ func TestDemoLinks(t *testing.T) {
 		t.Errorf("projects modified: %q", p.DemoURL)
 	}
 }
+
+// The home page's diagram links every engine settle runs on to its demo,
+// following the same overrides as the cards.
+func TestFlowLinksEveryEngine(t *testing.T) {
+	h, err := New(Config{DemoURLs: map[string]string{"settle": "http://localhost:8089", "quorum": "http://localhost:8086"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := get(t, h, "/").Body.String()
+	_, flow, ok := strings.Cut(body, `class="flow"`)
+	if !ok {
+		t.Fatal("home page lacks the diagram")
+	}
+	for _, slug := range []string{"gateway", "throttle", "conveyor", "relay", "pulse"} {
+		p, _ := findProject(projects, slug)
+		if p.DemoURL == "" || !strings.Contains(flow, `href="`+p.DemoURL+`"`) {
+			t.Errorf("diagram lacks a link to %s's demo", slug)
+		}
+	}
+	for _, u := range []string{"http://localhost:8089", "http://localhost:8086"} {
+		if !strings.Contains(flow, `href="`+u+`"`) {
+			t.Errorf("diagram lacks the overridden %s", u)
+		}
+	}
+	if strings.Contains(flow, `href=""`) {
+		t.Error("diagram has an empty link")
+	}
+}

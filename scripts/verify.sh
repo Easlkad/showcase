@@ -171,6 +171,130 @@ dc start jobradar >/dev/null
 gw_breaker jobradar closed 120
 [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8083/)" = 200 ] || { echo "gateway: jobradar not back"; exit 1; }
 echo "gateway checks passed"
+# settle: isolated, read-only, its own database role. Only the panel and the
+# API are routed; the ledger nodes and their supervisors answer on the lab
+# network with the token alone, and the sandbox bank and webhook receiver on
+# settle's loopback only. Then, through the gateway: a payment whose bank
+# never answers, an idempotent replay, the ledger's leader killed through its
+# supervisor in the middle of a payment (not through the panel, whose shared
+# cooldown the browser check needs), a node container restarted, and a clean
+# reconciliation. Last, the gateway's limit per API key and settle's limit
+# per visitor on opening sessions.
+stoken=${SETTLE_LEDGER_TOKEN:-local-settle-ledger-only}
+dc exec -T settle /labcheck -netcheck
+dc exec -T settle-ledger1 /labcheck -netcheck
+got=$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Memory}} {{.Config.User}} {{len .Mounts}} {{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$(dc ps -q settle)")
+[ "$got" = "true 134217728 nonroot:nonroot 0 showcase-lab" ] || { echo "settle: container settings: $got"; exit 1; }
+for n in 1 2 3; do
+  got=$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Memory}} {{.Config.User}} {{range .Mounts}}{{.Type}}:{{.Destination}} {{end}}{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$(dc ps -q settle-ledger$n)")
+  [ "$got" = "true 100663296 nonroot:nonroot volume:/data showcase-lab" ] || { echo "settle: ledger node $n settings: $got"; exit 1; }
+done
+page=$(curl -fsS http://localhost:8089/)
+[[ $page == *"Sandbox: play money only"* && $page != *settle_test_* ]] || { echo "settle: unexpected page"; exit 1; }
+[ "$(curl -fsS http://localhost:8089/healthz)" = ok ]
+for path in /status /process /kill /rsm /charges /refunds /hooks/ses_x; do
+  for method in GET POST; do
+    code=$(curl -s -o /dev/null -w '%{http_code}' -X $method -H "Authorization: Bearer $stoken" "http://localhost:8089$path")
+    [ "$code" -ge 400 ] || { echo "settle: $method $path through the edge answered $code"; exit 1; }
+  done
+done
+for url in http://settle-ledger1:8081/process http://settle-ledger1:8080/status; do
+  if dc exec -T edge wget -q -T 3 -O /dev/null "$url"; then echo "settle: $url answers without the token"; exit 1; fi
+  dc exec -T edge wget -q -T 3 -O /dev/null --header "Authorization: Bearer $stoken" "$url"
+done
+for port in 8090 8091; do
+  out=$(dc exec -T edge wget -q -T 3 -O /dev/null "http://settle:$port/" 2>&1 || true)
+  [[ $out == *"Connection refused"* ]] || { echo "settle: :$port reachable from the lab network: $out"; exit 1; }
+done
+settle_sql() {
+  dc exec -T postgres psql -tA "postgresql://settle:${SETTLE_DB_PASSWORD:-local-settle-only}@127.0.0.1/showcase" -c "$1" 2>&1
+}
+[ "$(settle_sql "SELECT rolsuper OR rolcreaterole OR rolcreatedb FROM pg_roles WHERE rolname = current_user")" = f ]
+[ "$(settle_sql "SELECT current_schema() || ' ' || count(*) FROM pg_tables WHERE schemaname = 'settle' AND tableowner = 'settle'
+  AND tablename IN ('settle_payments', 'conveyor_jobs', 'relay_deliveries')")" = "settle 3" ]
+for table in public.conveyor_jobs relay.relay_endpoints pulse.conveyor_jobs; do
+  denied=$(settle_sql "SELECT count(*) FROM $table" || true)
+  [[ $denied == *"permission denied"* ]] || { echo "settle: the settle role can read $table: $denied"; exit 1; }
+done
+denied=$(dc exec -T postgres psql -tA "postgresql://relay:${RELAY_DB_PASSWORD:-local-relay-only}@127.0.0.1/showcase" -c "SELECT count(*) FROM settle.settle_payments" 2>&1 || true)
+[[ $denied == *"permission denied"* ]] || { echo "settle: the relay role can read settle's payments: $denied"; exit 1; }
+
+sapi() { # method path [body [idempotency key]]; prints the body, then the status on its own line
+  curl -sS -w '\n%{http_code}' -X "$1" -H "Authorization: Bearer $skey" -H 'Content-Type: application/json' \
+    ${4:+-H "Idempotency-Key: $4"} ${3:+-d "$3"} "http://localhost:8089$2"
+}
+settle_wait() { # path, jq condition on its body, timeout in seconds
+  local end=$((SECONDS + $3))
+  until [ "$(sapi GET "$1" | sed '$d' | jq -r "$2")" = true ]; do
+    [ $SECONDS -lt $end ] || { echo "settle: timed out waiting for $2 on $1"; sapi GET "$1" | sed '$d' | jq -c .; exit 1; }
+    sleep 0.5
+  done
+}
+# Sessions are opened from inside the lab network as a visitor of their own:
+# the edge's address has five an hour and the browser check needs them.
+lab_session() {
+  dc exec -T edge wget -q -T 5 -O - --header "X-Real-IP: 2001:db8:1:$1::1" --post-data= http://settle:8080/v1/sessions
+}
+run=$((RANDOM % 10000)) # an IPv6 group: at most four digits
+ses=$(lab_session $run)
+skey=$(jq -r .api_key <<<"$ses")
+[[ $skey == settle_test_* ]] || { echo "settle: session: $ses"; exit 1; }
+idem="verify-$RANDOM$RANDOM"
+first=$(sapi POST /v1/payments '{"amount":1250,"scenario":"bank_timeout","confirm":true}' "$idem")
+[ "$(tail -1 <<<"$first")" = 201 ] || { echo "settle: payment: $first"; exit 1; }
+pay=$(sed '$d' <<<"$first" | jq -r .id)
+replay=$(curl -sS -D - -o /dev/null -X POST -H "Authorization: Bearer $skey" -H "Idempotency-Key: $idem" -H 'Content-Type: application/json' \
+  -d '{"amount":1250,"scenario":"bank_timeout","confirm":true}' http://localhost:8089/v1/payments | tr -d '\r')
+[[ $replay == *"Idempotent-Replayed: true"* ]] || { echo "settle: replay: $replay"; exit 1; }
+[ "$(sapi POST /v1/payments '{"amount":1251,"confirm":true}' "$idem" | tail -1)" = 422 ]
+settle_wait "/v1/payments/$pay" '.status == "succeeded" and any(.timeline[]; .step == "bank_no_answer")' 30
+settle_wait /v1/ledger '.leader > 0 and all(.nodes[]; .reachable and .process.state == "running")' 30
+lead=$(sapi GET /v1/ledger | sed '$d' | jq .leader)
+term=$(sapi GET /v1/ledger | sed '$d' | jq .term)
+slow=$(sapi POST /v1/payments '{"amount":700,"scenario":"bank_slow","confirm":true}' | sed '$d' | jq -r .id)
+dc exec -T edge wget -q -T 3 -O /dev/null --header "Authorization: Bearer $stoken" --post-data= "http://settle-ledger$lead:8081/kill"
+settle_wait "/v1/payments/$slow" '.status == "succeeded"' 40
+settle_wait /v1/ledger ".leader > 0 and .leader != $lead and .term > $term" 30
+settle_wait /v1/ledger 'all(.nodes[]; .reachable and .process.state == "running")' 40
+balance=$(sapi GET /v1/balance | sed '$d' | jq -c '[.customer.balance, .merchant.balance]')
+want=$(jq -c '[.starting_funds - 1950, .merchant_starting_funds + 1950 - (1250 * .fee_percent / 100 | floor) - (700 * .fee_percent / 100 | floor)]' <<<"$ses")
+[ "$balance" = "$want" ] || { echo "settle: balances $balance, want $want"; exit 1; }
+other=$(( lead % 3 + 1 ))
+dc restart settle-ledger$other >/dev/null
+settle_wait /v1/ledger 'all(.nodes[]; .reachable and .process.state == "running")' 60
+[ "$(sapi GET /v1/balance | sed '$d' | jq -c '[.customer.balance, .merchant.balance]')" = "$balance" ]
+settle_wait /v1/ledger '.totals.sum == 0 and .totals.debits_posted == .totals.credits_posted' 10
+end=$((SECONDS + 30))
+until rec=$(sapi POST /v1/reconciliation '{}') && [ "$(tail -1 <<<"$rec")" = 200 ]; do
+  [ $SECONDS -lt $end ] || { echo "settle: reconciliation: $rec"; exit 1; }
+  sleep 2
+done
+[ "$(sed '$d' <<<"$rec" | jq .clean)" = true ] || { echo "settle: reconciliation not clean: $rec"; exit 1; }
+# One key, 60 requests at once: the gateway lets about 40 through (the
+# burst, and what refills meanwhile), refuses the rest with Retry-After, and
+# another key from the same address is not held up by it. The waits above
+# used some of the key's allowance: let it fill up again first.
+sleep 4
+codes=$(for _ in $(seq 60); do curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $skey" http://localhost:8089/v1/session & done; wait)
+ok=$(grep -c '^200$' <<<"$codes" || true)
+limited=$(grep -c '^429$' <<<"$codes" || true)
+[ "$ok" -ge 40 ] && [ "$ok" -le 50 ] && [ $((ok + limited)) = 60 ] || { echo "settle: key limit: $ok ok, $limited limited"; exit 1; }
+for _ in $(seq 20); do # tokens refill at 10/s: the next refusal comes soon
+  h=$(curl -sS -D - -o /dev/null -H "Authorization: Bearer $skey" http://localhost:8089/v1/session | tr -d '\r' | tr '[:upper:]' '[:lower:]')
+  [[ $h == *" 429 "* ]] && break
+done
+[[ $h == *" 429 "* && $h == *"retry-after: "* && $h == *"ratelimit-limit: 40"* ]] || { echo "settle: key limit headers: $h"; exit 1; }
+skey=$(lab_session $run | jq -r .api_key)
+[ "$(sapi GET /v1/session | tail -1)" = 200 ]
+# Opening sessions: five per visitor, then 429. The visitor's address is the
+# one the gateway sets; from inside the lab network, a fresh one each run.
+visitor="2001:db8:2:$run::1"
+for i in 1 2 3 4 5 6; do
+  want=" 201 "; [ $i = 6 ] && want=" 429 "
+  out=$(dc exec -T edge wget -S -q -T 5 -O /dev/null --header "X-Real-IP: $visitor" --post-data= http://settle:8080/v1/sessions 2>&1 || true)
+  [[ $out == *"$want"* ]] || { echo "settle: session $i from one visitor: $out"; exit 1; }
+done
+echo "settle checks passed"
 # pulse: isolated, read-only, its own database role. Only the page is routed;
 # relay's webhooks come in on :9088 on the lab network and must be signed,
 # and relay's publish API on :8090 needs the key. Every demo, checked through
@@ -202,7 +326,7 @@ done
 end=$((SECONDS + 150))
 until status=$(dc exec -T pulse /pulse status -config /etc/pulse/pulse.local.json) \
   && [ "$(awk 'NR > 1 && NF == 0 { exit } NR > 1 { print $2 }' <<<"$status" | sort -u)" = up ] \
-  && [ "$(awk 'NR > 1 && NF == 0 { exit } NR > 1' <<<"$status" | wc -l)" = 17 ]; do
+  && [ "$(awk 'NR > 1 && NF == 0 { exit } NR > 1' <<<"$status" | wc -l)" = 22 ]; do
   [ $SECONDS -lt $end ] || { echo "pulse: not every target is up"; echo "$status"; exit 1; }
   sleep 3
 done

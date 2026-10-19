@@ -27,6 +27,28 @@ type Project struct {
 // projects is the order shown on the home page.
 var projects = []Project{
 	{
+		Slug:    "settle",
+		Name:    "settle",
+		Tagline: "A sandbox payment API built on my own engines: no double charges and no lost money, whatever you break.",
+		Status:  StatusLive,
+		Stack:   []string{"Go", "PostgreSQL", "Raft", "conveyor", "relay"},
+		Story: []string{
+			"settle is a small payment API in a sandbox: play money, no cards, no real payments. It is there to solve the hard parts behind real payment APIs on a small scale: idempotent requests, a charge whose outcome is unknown because the bank never answered, undoing a payment that failed halfway, a double-entry ledger, reliable webhooks and reconciliation. And it runs on the other projects on this site, each doing the job it was built for.",
+			"A request comes in through the gateway, which limits every API key with throttle. settle stores the Idempotency-Key in the same transaction as the request's effects, so a repeated request gets the same answer and two sent at once are processed once. A confirmed payment becomes a saga on conveyor: hold the amount in the ledger, charge the sandbox bank, capture the hold. If a step fails for good, the steps already done are undone in reverse. When the bank does not answer, the saga asks the bank what happened under the same reference before it tries again, so a lost answer never turns into a second charge.",
+			"Balances live only in the ledger: a state machine of my own on quorum's Raft core, in a three-node cluster of its own. It has accounts, pending transfers that are posted or voided, transfer IDs that make every write idempotent, and invariants checked after every command: debits equal credits, and no balance goes below zero. It is tested in quorum's deterministic simulator under crashes, partitions and message loss, with a linearizability checker. Payment events go out through relay as signed webhooks to a receiver inside settle. A reconciliation job on conveyor compares the payments, the ledger and the bank's own records, fixes what is safe to fix and reports the rest. pulse watches the API and every ledger node.",
+			"In the panel you get a session with its own test key and play money. Send requests from the console, each one also shown as curl, and repeat one with the same key. Then break things: make the bank time out, kill the ledger's leader in the middle of a payment, send the same request twice at once, or break your webhook receiver and watch the retries. After each one the ledger still sums to zero, nothing is charged twice and the reconciliation comes back clean.",
+		},
+		Highlights: []string{
+			"Idempotency keys stored with the effects in one transaction; a concurrent duplicate waits and gets the same answer",
+			"Payments and refunds as conveyor sagas with compensations, tested with a crash before and after every step",
+			"Bank timeouts with an unknown outcome resolved by an idempotent status lookup: no double charges",
+			"Double-entry ledger on Raft: pending, post and void, idempotent transfer IDs, invariants checked under simulated faults",
+			"Signed webhooks through relay, and a reconciliation that fixes what is safe and reports the rest",
+			"Live demo: kill the ledger's leader mid-payment, time out the bank, send a request twice",
+		},
+		DemoURL: "https://settle.easlkad.live",
+	},
+	{
 		Slug:    "impact",
 		Name:    "impact",
 		Tagline: "Which Go code does this pull request really affect, and how risky is it?",

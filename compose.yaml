@@ -1,5 +1,5 @@
 # The whole showcase: the gateway in front, then site, impact, conveyor,
-# jobradar, relay, throttle, quorum, pulse, dedicated Postgres and egress, with
+# jobradar, relay, throttle, quorum, pulse, settle, dedicated Postgres and egress, with
 # their limits and networks. Locally, add compose.local.yaml for an edge
 # proxy that publishes ports (internal networks cannot publish any).
 #
@@ -46,6 +46,37 @@ x-quorum-node: &quorum-node
   cpus: 0.25
   pids_limit: 64
 
+x-settle-build: &settle-build
+  context: .
+  dockerfile: cmd/settledemo/Dockerfile
+  additional_contexts: { settle: ../settle, conveyor: ../conveyor, relay: ../relay, quorum: ../quorum, throttle: ../throttle }
+
+x-settle-peers: &settle-peers 1=http://settle-ledger1:8080,2=http://settle-ledger2:8080,3=http://settle-ledger3:8080
+
+# A member of settle's ledger cluster: a quorum node running the ledger state
+# machine instead of the key-value store, under its own supervisor. Like the
+# quorum demo's, but a cluster of its own: a leader killed there leaves
+# payments alone. The node keeps the whole ledger in memory, about 4 KB a
+# payment: 100 sessions of 50 payments fit in its 64 MiB.
+x-settle-ledger: &settle-ledger
+  <<: *hardening
+  build: *settle-build
+  entrypoint: [/quorum]
+  networks: [lab]
+  environment:
+    QUORUM_TOKEN: ${SETTLE_LEDGER_TOKEN:-local-settle-ledger-only}
+    GOMEMLIMIT: 64MiB
+  healthcheck:
+    test: [CMD, /labcheck, -healthcheck, -addr, ":8081"]
+    interval: 30s
+    timeout: 3s
+    start_period: 10s
+    retries: 3
+  stop_grace_period: 10s
+  mem_limit: 96m
+  cpus: 0.5
+  pids_limit: 64
+
 services:
   # The gateway: every request to the site and the demos passes through it.
   # Rate limits per client address (throttle, in memory), a circuit breaker
@@ -89,7 +120,7 @@ services:
       # Optional, a fine-grained token with no permissions: 5000 API calls an hour instead of 60.
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       IMPACT_MEMLIMIT: 384MiB
-      DATABASE_URL: postgres://showcase:${SHOWCASE_DB_PASSWORD:-local-showcase-only}@postgres:5432/showcase?sslmode=disable
+      DATABASE_URL: postgres://showcase:${SHOWCASE_DB_PASSWORD:-local-showcase-only}@postgres:5432/showcase?sslmode=disable&pool_max_conns=4
     volumes:
       - impact-data:/data
     tmpfs:
@@ -107,7 +138,7 @@ services:
     build: { context: ., dockerfile: cmd/conveyordemo/Dockerfile, additional_contexts: { conveyor: ../conveyor } }
     networks: [lab]
     environment:
-      DATABASE_URL: postgres://showcase:${SHOWCASE_DB_PASSWORD:-local-showcase-only}@postgres:5432/showcase?sslmode=disable
+      DATABASE_URL: postgres://showcase:${SHOWCASE_DB_PASSWORD:-local-showcase-only}@postgres:5432/showcase?sslmode=disable&pool_max_conns=4
     mem_limit: 128m
     cpus: 0.5
     pids_limit: 64
@@ -296,6 +327,86 @@ services:
     pids_limit: 32
     depends_on: [quorum-node1, quorum-node2, quorum-node3]
 
+  # settle, the sandbox payment platform: its API and panel, the payment
+  # sagas on conveyor, webhook delivery on relay, the reconciliation, and
+  # the sandbox bank and webhook receiver on the container's loopback, all
+  # in one process. Its tables, conveyor's and relay's live in the settle
+  # schema, reachable only by the settle role. Balances live only in the
+  # ledger, three quorum nodes of its own; the panel may kill their leader
+  # through the supervisors (shared token, no Docker socket). Only the panel
+  # and the API are routed, through the gateway, which limits each API key.
+  settle:
+    <<: *hardening
+    build: *settle-build
+    networks: [lab]
+    command:
+      - -ledger
+      - *settle-peers
+      - -ledger-admin
+      - 1=http://settle-ledger1:8081,2=http://settle-ledger2:8081,3=http://settle-ledger3:8081
+      # Set by the gateway, which removes any the client sent.
+      - -client-ip-header
+      - X-Real-IP
+      - -trusted-proxies
+      - 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+    environment:
+      DATABASE_URL: postgres://settle:${SETTLE_DB_PASSWORD:-local-settle-only}@postgres:5432/showcase?sslmode=disable&search_path=settle&pool_max_conns=6
+      SETTLE_LEDGER_TOKEN: ${SETTLE_LEDGER_TOKEN:-local-settle-ledger-only}
+      SITE_URL: ${SITE_URL:-https://lab.easlkad.live}
+      GOMEMLIMIT: 96MiB
+    stop_grace_period: 20s
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    depends_on:
+      settle-db: { condition: service_completed_successfully }
+      settle-ledger1: { condition: service_healthy }
+      settle-ledger2: { condition: service_healthy }
+      settle-ledger3: { condition: service_healthy }
+
+  # One-shot, like relay-db: the settle role and its own schema, which also
+  # holds settle's conveyor and relay tables. At most twelve connections:
+  # the pool of six, two dedicated ones each for settle's conveyor client and
+  # relay's, and two to spare.
+  settle-db:
+    <<: *hardening
+    image: postgres:18.6-alpine
+    restart: "no"
+    networks: [lab]
+    environment:
+      PGHOST: postgres
+      PGUSER: showcase
+      PGDATABASE: showcase
+      PGPASSWORD: ${SHOWCASE_DB_PASSWORD:-local-showcase-only}
+      SETTLE_DB_PASSWORD: ${SETTLE_DB_PASSWORD:-local-settle-only}
+    entrypoint: [sh, -c]
+    command:
+      - |
+        psql -v ON_ERROR_STOP=1 -v pw="$$SETTLE_DB_PASSWORD" <<'SQL'
+        SELECT 'CREATE ROLE settle' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'settle') \gexec
+        ALTER ROLE settle WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION CONNECTION LIMIT 12 PASSWORD :'pw';
+        CREATE SCHEMA IF NOT EXISTS settle AUTHORIZATION settle;
+        ALTER ROLE settle SET search_path = settle;
+        SQL
+    mem_limit: 32m
+    cpus: 0.25
+    pids_limit: 16
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  settle-ledger1:
+    <<: *settle-ledger
+    command: [supervise, -admin, ":8081", --, -id, "1", -peers, *settle-peers, -listen, ":8080", -data, /data, -service, ledger]
+    volumes: [settle-ledger1:/data]
+  settle-ledger2:
+    <<: *settle-ledger
+    command: [supervise, -admin, ":8081", --, -id, "2", -peers, *settle-peers, -listen, ":8080", -data, /data, -service, ledger]
+    volumes: [settle-ledger2:/data]
+  settle-ledger3:
+    <<: *settle-ledger
+    command: [supervise, -admin, ":8081", --, -id, "3", -peers, *settle-peers, -listen, ":8080", -data, /data, -service, ledger]
+    volumes: [settle-ledger3:/data]
+
   postgres:
     <<: *hardening
     image: postgres:18.6-alpine
@@ -312,7 +423,7 @@ services:
     mem_limit: 256m
     cpus: 0.5
     pids_limit: 64
-    command: [postgres, -c, shared_buffers=32MB, -c, max_connections=40]
+    command: [postgres, -c, shared_buffers=32MB, -c, max_connections=50]
     healthcheck:
       test: [CMD-SHELL, pg_isready -U showcase -d showcase]
       interval: 5s
@@ -342,3 +453,6 @@ volumes:
   quorum-node1:
   quorum-node2:
   quorum-node3:
+  settle-ledger1:
+  settle-ledger2:
+  settle-ledger3:

@@ -19,6 +19,11 @@
     { "name": "throttle-direct", "kind": "http", "url": "http://throttle:8080/healthz", "upstream_of": "throttle" },
     { "name": "quorum", "title": "quorum", "kind": "http", "url": "http://gateway:8086/" },
     { "name": "quorum-direct", "kind": "http", "url": "http://quorum:8080/healthz", "upstream_of": "quorum" },
+    { "name": "settle", "title": "settle", "kind": "http", "url": "http://gateway:8089/" },
+    { "name": "settle-direct", "kind": "http", "url": "http://settle:8080/healthz", "upstream_of": "settle" },
+    { "name": "settle-ledger1", "title": "settle ledger 1", "kind": "tcp", "addr": "settle-ledger1:8080" },
+    { "name": "settle-ledger2", "title": "settle ledger 2", "kind": "tcp", "addr": "settle-ledger2:8080" },
+    { "name": "settle-ledger3", "title": "settle ledger 3", "kind": "tcp", "addr": "settle-ledger3:8080" },
     { "name": "gateway", "title": "gateway", "kind": "http", "url": "http://gateway:8087/" },
     { "name": "gateway-direct", "kind": "http", "url": "http://gateway:9087/healthz", "upstream_of": "gateway" },
     {

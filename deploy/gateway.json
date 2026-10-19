@@ -32,6 +32,11 @@
     {
       "name": "status", "hosts": ["status.easlkad.live"], "upstream": "http://pulse:8080",
       "methods": ["GET", "HEAD", "POST"], "max_body_bytes": 1024
+    },
+    {
+      "name": "settle", "hosts": ["settle.easlkad.live"], "upstream": "http://settle:8080",
+      "methods": ["GET", "HEAD", "POST"], "max_body_bytes": 16384,
+      "key_limit": { "header": "Authorization", "rate": 10, "burst": 40 }
     }
   ],
   "panel": { "hosts": ["gateway.easlkad.live"] }

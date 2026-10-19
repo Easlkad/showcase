@@ -90,3 +90,18 @@ h1, h2 { line-height: 1.25; margin: 0; }
 
 .foot { border-top: 1px solid var(--line); padding-top: 16px; padding-bottom: 32px; font-size: 0.85rem; color: var(--muted); }
 .foot p { margin: 4px 0; }
+
+/* Home page: how settle uses the other projects. */
+.flow { padding-bottom: 48px; }
+.flow h2 { font-size: 1.4rem; }
+.flow > p { margin: 8px 0 20px; max-width: 680px; }
+.flow-row { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.flow-row + .flow-row { margin-top: 32px; }
+.flow-row + .flow-row::before { content: "↓"; position: absolute; top: -29px; left: 0; right: 0; text-align: center; color: var(--muted); line-height: 26px; }
+.flow-row.flow-watch { border-top: 1px dashed var(--line); padding-top: 20px; }
+.flow-row.flow-watch::before { content: "watching all of it"; top: -0.8em; left: 50%; right: auto; transform: translateX(-50%); padding: 0 8px; background: var(--bg); font-size: 0.8rem; line-height: 1.6; white-space: nowrap; }
+.flow-box { display: block; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; color: var(--text); }
+.flow-box:hover { border-color: var(--accent); text-decoration: none; }
+.flow-box b { display: block; font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; color: var(--accent); }
+.flow-box span { display: block; font-size: 0.9rem; color: var(--muted); }
+.flow-main { border-color: var(--accent); }

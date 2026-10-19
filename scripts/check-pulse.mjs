@@ -20,7 +20,9 @@ const browser = spawn(chrome, ['--headless=new','--disable-gpu','--disable-backg
 const base = process.env.PULSE_URL || 'http://localhost:8088';
 const siteURL = process.env.SITE_URL || 'http://localhost:8080';
 const relayURL = process.env.RELAY_URL || 'http://localhost:8084';
-const demos = ['Site','impact','conveyor','jobradar','relay','throttle','quorum','gateway'];
+// settle's ledger nodes are TCP checks of their own, with no direct row.
+const demos = ['Site','impact','conveyor','jobradar','relay','throttle','quorum','settle','settle ledger 1','settle ledger 2','settle ledger 3','gateway'];
+const direct = title => !title.startsWith('settle ledger');
 let ws;
 try {
   let port;
@@ -73,7 +75,7 @@ try {
   assert.deepEqual(rows.map(r=>r.title),demos,'rows');
   for (const r of rows) {
     assert.equal(r.status,'Operational',`${r.title} is ${r.status}`);
-    assert(r.direct.startsWith('Directly, past the gateway: Operational'),`${r.title}: ${r.direct}`);
+    if (direct(r.title)) assert(r.direct.startsWith('Directly, past the gateway: Operational'),`${r.title}: ${r.direct}`);
     assert.equal(r.bars,90,`${r.title} bars`);
   }
   assert(await has('All demos operational'),'overall status');

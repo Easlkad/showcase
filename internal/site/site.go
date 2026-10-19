@@ -29,6 +29,7 @@ type server struct {
 	cfg      Config
 	pages    map[string]*template.Template
 	projects []Project
+	demos    map[string]string // DemoURL by slug
 }
 
 // New returns the HTTP handler for the whole site.
@@ -36,11 +37,13 @@ func New(cfg Config) (http.Handler, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.New(slog.DiscardHandler)
 	}
-	s := &server{cfg: cfg, pages: map[string]*template.Template{}, projects: append([]Project(nil), projects...)}
+	s := &server{cfg: cfg, pages: map[string]*template.Template{}, projects: append([]Project(nil), projects...),
+		demos: map[string]string{}}
 	for i, p := range s.projects {
 		if u, ok := cfg.DemoURLs[p.Slug]; ok {
 			s.projects[i].DemoURL = u
 		}
+		s.demos[p.Slug] = s.projects[i].DemoURL
 	}
 	for _, name := range []string{"home", "project", "notfound"} {
 		t, err := template.New("layout.html").ParseFS(templateFS, "templates/layout.html", "templates/"+name+".html")
@@ -68,10 +71,13 @@ type pageData struct {
 	Version  string
 	Projects []Project
 	Project  Project
+	// Demos is every project's DemoURL by slug, for the home page's
+	// diagram of how settle uses the others.
+	Demos map[string]string
 }
 
 func (s *server) home(w http.ResponseWriter, r *http.Request) {
-	s.render(w, http.StatusOK, "home", pageData{Projects: s.projects})
+	s.render(w, http.StatusOK, "home", pageData{Projects: s.projects, Demos: s.demos})
 }
 
 func (s *server) project(w http.ResponseWriter, r *http.Request) {

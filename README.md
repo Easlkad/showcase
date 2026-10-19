@@ -7,6 +7,7 @@ demos of my Go backend projects, served from my home server.
 |---------|------|-------|
 | `cmd/gateway` | [gateway](#gateway): the reverse proxy every request goes through | distroless, ~29 MB, ~15 MB RAM |
 | `cmd/pulsedemo` | [pulse](#pulse): the status page, checks on conveyor, incidents through relay | distroless, nonroot |
+| `cmd/settledemo` | [settle](#settle): the sandbox payment API and its three ledger nodes | distroless, nonroot, ~51 MB |
 | `site` (repo root) | the project index, lab.easlkad.live | distroless, ~19 MB, ~5 MB RAM |
 | `cmd/impactdemo` | [impact](https://github.com/Easlkad/impact) live demo: paste a PR, get the report | alpine + git, ~51 MB, ~20 MB RAM idle |
 | `cmd/egress` | allowlist CONNECT proxy, the demos' only way out | distroless, ~15 MB, ~5 MB RAM |
@@ -31,7 +32,7 @@ gateway, which routes by port locally and by Host in production:
 docker compose -f compose.yaml -f compose.local.yaml up --build
 # site :8080, impact :8081, conveyor dashboard :8082, jobradar demo :8083,
 # relay demo :8084, throttle demo :8085, quorum demo :8086, gateway panel :8087,
-# pulse status page :8088
+# pulse status page :8088, settle :8089
 ```
 
 ## Network isolation
@@ -361,9 +362,52 @@ node scripts/check-pulse.mjs        # browser check, stack running; breaks the c
 route is not reachable through the edge and its port not published, that an
 unsigned webhook gets 401 and relay's publish API 401 without the key, that
 the pulse role can read neither the showcase's nor relay's tables, and that
-all 17 targets are up. The browser check plays the canary cycle: incident
+all 22 targets are up. The browser check plays the canary cycle: incident
 opened, delivered by relay with a valid signature, resolved, delivered.
 Run it a minute apart from `check-gateway.mjs`, which breaks the same canary.
+
+## settle
+
+settle (`../settle`, on `../conveyor`, `../relay`, `../quorum` and
+`../throttle`) is the sandbox payment API on `settle.easlkad.live` (locally
+:8089): play money, no card data, no real payments. One process serves the
+panel and the JSON API, runs every payment and refund as a conveyor saga,
+delivers payment events through relay, reconciles the books every minute
+and deletes the sagas of closed sessions every ten. The sandbox bank and
+the webhook receiver listen on the container's loopback only, so nothing
+leaves it. Its tables, conveyor's and relay's live in the `settle` schema,
+owned by the `settle` role that the one-shot `settle-db` creates (pool of
+six, twelve connections at most). 128 MB, 0.5 CPU.
+
+Balances live only in the ledger: three quorum nodes running the ledger
+state machine (`-service ledger`), `settle-ledger1..3`, each under its own
+supervisor with its own volume, like the quorum demo's but a cluster of its
+own. The panel's "kill the leader" button goes through the supervisors with
+`SETTLE_LEDGER_TOKEN`; the nodes get no domain. A node keeps the whole
+ledger in memory, about 4 KB a payment, so the sandbox holds 100 sessions of
+50 payments at most. 96 MB, 0.5 CPU each.
+
+The gateway limits every API key (`key_limit` on the `Authorization`
+header: 10 a second, burst 40; the panel makes 2 to 3); settle limits
+opening sessions to five per visitor in ten minutes, by the `X-Real-IP`
+the gateway sets. `cmd/settledemo/Dockerfile` builds one image for both
+roles from the five repositories, runs the vet and tests of settle and of
+quorum's ledger packages, and adds `labcheck`.
+
+```sh
+node scripts/check-settle.mjs       # browser check, stack running; opens a session, runs every fault
+```
+
+`verify.sh` checks isolation and the container settings, that only the
+panel and the API are routed, that the nodes and supervisors want the
+token and the bank and receiver ports refuse lab connections, that the
+settle role reads no other schema and no other role reads settle's. Then,
+through the gateway: a payment whose bank never answers, an idempotent
+replay and a 422 for a reused key, the ledger leader killed through its
+supervisor mid-payment, a node container restarted (balances unchanged,
+books sum to zero), a clean reconciliation, the key limit and the session
+limit. The browser check plays every fault of the panel, so run it at most
+a few times in ten minutes: the local edge is one visitor.
 
 ## Deploy
 
@@ -371,13 +415,14 @@ Run it a minute apart from `check-gateway.mjs`, which breaks the same canary.
 pids), read-only root filesystems, dropped capabilities and networks.
 Traffic arrives through a Cloudflare Tunnel and Traefik, which routes every
 lab domain to `gateway:8080`: `lab`, `impact`, `conveyor`, `jobradar`,
-`relay`, `throttle`, `quorum`, `gateway` and `status` `.easlkad.live`. No demo has a
+`relay`, `throttle`, `quorum`, `gateway`, `status` and `settle` `.easlkad.live`. No demo has a
 domain of its own any more; the gateway picks the demo by Host. Set
 `RELAY_DB_PASSWORD` (the relay role's password) next to `SHOWCASE_DB_PASSWORD`,
 and `QUORUM_TOKEN` (shared by the quorum nodes, supervisors and page). For
 pulse: `PULSE_DB_PASSWORD`, `RELAY_API_KEY` (pulse publishes to relay with it)
 and `PULSE_WEBHOOK_SECRET` (`whsec_` and 32 random bytes in base64; relay signs
-pulse's webhooks with it).
+pulse's webhooks with it). For settle: `SETTLE_DB_PASSWORD` and
+`SETTLE_LEDGER_TOKEN` (shared by its ledger nodes, their supervisors and settle).
 Because jobradar is private, its build context must be provided at deploy
 time (for example a deploy key or an image built elsewhere); that choice is
 still open.

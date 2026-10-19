@@ -1,7 +1,7 @@
 {{define "content"}}
 <section class="intro">
   <h1>Go services you can try, not just read about.</h1>
-  <p>Recruiters and engineers rarely clone a repository. So every project here gets a live demo running on my own server, and the engines that run this site (a job queue, soon a gateway and a status page) are my projects too.</p>
+  <p>Recruiters and engineers rarely clone a repository. So every project here gets a live demo running on my own server, and the engines underneath (a job queue, webhook delivery, a rate limiter, a Raft cluster, a gateway and a status page) are my projects too. settle puts all of them to work in one product.</p>
 </section>
 
 <section class="grid">
@@ -16,5 +16,25 @@
     <p class="more"><a href="/projects/{{.Slug}}">Read the story →</a>{{if .DemoURL}} · <a href="{{.DemoURL}}">Try it live →</a>{{end}}</p>
   </article>
 {{end}}
+</section>
+
+<section class="flow" aria-labelledby="flow-title">
+  <h2 id="flow-title">How it fits together</h2>
+  <p class="muted">settle, the payment sandbox, runs on the other projects here, each doing the job it was built for. Every box is a live demo of its own.</p>
+  <div class="flow-row">
+    <a class="flow-box" href="{{index .Demos "gateway"}}"><b>gateway</b><span>Routes the API and the panel; limits every API key</span></a>
+    <a class="flow-box" href="{{index .Demos "throttle"}}"><b>throttle</b><span>The rate limiter inside the gateway</span></a>
+  </div>
+  <div class="flow-row">
+    <a class="flow-box flow-main" href="{{index .Demos "settle"}}"><b>settle</b><span>The payment API: idempotency keys, a state machine per payment, a sandbox bank that may never answer</span></a>
+  </div>
+  <div class="flow-row">
+    <a class="flow-box" href="{{index .Demos "conveyor"}}"><b>conveyor</b><span>Runs every payment and refund as a saga with compensations, and the reconciliation</span></a>
+    <a class="flow-box" href="{{index .Demos "quorum"}}"><b>quorum</b><span>The ledger: double-entry on Raft, three nodes, the books always sum to zero</span></a>
+    <a class="flow-box" href="{{index .Demos "relay"}}"><b>relay</b><span>Delivers payment events as signed webhooks, retrying until they arrive</span></a>
+  </div>
+  <div class="flow-row flow-watch">
+    <a class="flow-box" href="{{index .Demos "pulse"}}"><b>pulse</b><span>Checks the API and every ledger node</span></a>
+  </div>
 </section>
 {{end}}
