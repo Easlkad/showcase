@@ -1,7 +1,7 @@
 {{define "content"}}
 <section class="intro">
   <h1>Go services you can try, not just read about.</h1>
-  <p>Recruiters and engineers rarely clone a repository. So every project here gets a live demo running on my own server, and the engines underneath (a job queue, webhook delivery, a rate limiter, a Raft cluster, a gateway and a status page) are my projects too. settle puts all of them to work in one product.</p>
+  <p>Recruiters and engineers rarely clone a repository. So every project here gets a live demo running on my own server, and the engines underneath (a job queue, webhook delivery, a rate limiter, a Raft cluster, a gateway and a status page) are my projects too. settle and rush put all of them to work: rush sells seats and takes its payments through settle.</p>
 </section>
 
 <section class="grid">
@@ -20,21 +20,24 @@
 
 <section class="flow" aria-labelledby="flow-title">
   <h2 id="flow-title">How it fits together</h2>
-  <p class="muted">settle, the payment sandbox, runs on the other projects here, each doing the job it was built for. Every box is a live demo of its own.</p>
+  <p class="muted">rush, the flash sale, is a customer of settle, the payment sandbox, and both run on the other projects here, each doing the job it was built for. Every box is a live demo of its own.</p>
   <div class="flow-row">
-    <a class="flow-box" href="{{index .Demos "gateway"}}"><b>gateway</b><span>Routes the API and the panel; limits every API key</span></a>
-    <a class="flow-box" href="{{index .Demos "throttle"}}"><b>throttle</b><span>The rate limiter inside the gateway</span></a>
+    <a class="flow-box" href="{{index .Demos "gateway"}}"><b>gateway</b><span>Routes both APIs and panels; limits every API key</span></a>
+    <a class="flow-box" href="{{index .Demos "throttle"}}"><b>throttle</b><span>The rate limiter inside the gateway, and the pace of rush's waiting room</span></a>
   </div>
   <div class="flow-row">
-    <a class="flow-box flow-main" href="{{index .Demos "settle"}}"><b>settle</b><span>The payment API: idempotency keys, a state machine per payment, a sandbox bank that may never answer</span></a>
+    <a class="flow-box flow-main" href="{{index .Demos "rush"}}"><b>rush</b><span>The flash sale: a waiting room, seat holds that run out, a saga per checkout</span></a>
   </div>
   <div class="flow-row">
-    <a class="flow-box" href="{{index .Demos "conveyor"}}"><b>conveyor</b><span>Runs every payment and refund as a saga with compensations, and the reconciliation</span></a>
-    <a class="flow-box" href="{{index .Demos "quorum"}}"><b>quorum</b><span>The ledger: double-entry on Raft, three nodes, the books always sum to zero</span></a>
-    <a class="flow-box" href="{{index .Demos "relay"}}"><b>relay</b><span>Delivers payment events as signed webhooks, retrying until they arrive</span></a>
+    <a class="flow-box flow-main" href="{{index .Demos "settle"}}"><b>settle</b><span>The payment API rush pays through: idempotency keys, a state machine per payment, a sandbox bank that may never answer</span></a>
+  </div>
+  <div class="flow-row">
+    <a class="flow-box" href="{{index .Demos "conveyor"}}"><b>conveyor</b><span>Runs rush's checkouts and settle's payments as sagas with compensations, and both reconciliations</span></a>
+    <a class="flow-box" href="{{index .Demos "quorum"}}"><b>quorum</b><span>The ledger both share: seats and money as double-entry accounts on Raft, three nodes</span></a>
+    <a class="flow-box" href="{{index .Demos "relay"}}"><b>relay</b><span>Delivers settle's payment events to rush as signed webhooks, retrying until they arrive</span></a>
   </div>
   <div class="flow-row flow-watch">
-    <a class="flow-box" href="{{index .Demos "pulse"}}"><b>pulse</b><span>Checks the API and every ledger node</span></a>
+    <a class="flow-box" href="{{index .Demos "pulse"}}"><b>pulse</b><span>Checks both APIs and every ledger node</span></a>
   </div>
 </section>
 {{end}}

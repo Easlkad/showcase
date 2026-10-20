@@ -20,9 +20,10 @@ const browser = spawn(chrome, ['--headless=new','--disable-gpu','--disable-backg
 const base = process.env.PULSE_URL || 'http://localhost:8088';
 const siteURL = process.env.SITE_URL || 'http://localhost:8080';
 const relayURL = process.env.RELAY_URL || 'http://localhost:8084';
-// settle's ledger nodes are TCP checks of their own, with no direct row.
-const demos = ['Site','impact','conveyor','jobradar','relay','throttle','quorum','settle','settle ledger 1','settle ledger 2','settle ledger 3','gateway'];
-const direct = title => !title.startsWith('settle ledger');
+// settle's ledger nodes are TCP checks of their own and rush's virtual buyers a
+// check of their own, with no direct row.
+const demos = ['Site','impact','conveyor','jobradar','relay','throttle','quorum','settle','settle ledger 1','settle ledger 2','settle ledger 3','rush','rush virtual buyers','gateway'];
+const direct = title => !title.startsWith('settle ledger') && title !== 'rush virtual buyers';
 let ws;
 try {
   let port;

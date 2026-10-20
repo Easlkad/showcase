@@ -24,6 +24,9 @@
     { "name": "settle-ledger1", "title": "settle ledger 1", "kind": "tcp", "addr": "settle-ledger1:8080" },
     { "name": "settle-ledger2", "title": "settle ledger 2", "kind": "tcp", "addr": "settle-ledger2:8080" },
     { "name": "settle-ledger3", "title": "settle ledger 3", "kind": "tcp", "addr": "settle-ledger3:8080" },
+    { "name": "rush", "title": "rush", "kind": "http", "url": "http://gateway:8090/" },
+    { "name": "rush-direct", "kind": "http", "url": "http://rush:8080/healthz", "upstream_of": "rush" },
+    { "name": "rush-load", "title": "rush virtual buyers", "kind": "http", "url": "http://rush-load:8080/healthz" },
     { "name": "gateway", "title": "gateway", "kind": "http", "url": "http://gateway:8087/" },
     { "name": "gateway-direct", "kind": "http", "url": "http://gateway:9087/healthz", "upstream_of": "gateway" },
     {

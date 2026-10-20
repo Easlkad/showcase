@@ -295,6 +295,63 @@ for i in 1 2 3 4 5 6; do
   [[ $out == *"$want"* ]] || { echo "settle: session $i from one visitor: $out"; exit 1; }
 done
 echo "settle checks passed"
+# rush: isolated, read-only, its own database role. Only the panel and the
+# API are routed; rush-load, the virtual buyers, answers on the lab network
+# to rush's token alone. rush sees settle's ledger nodes and supervisors.
+# Making buyers is limited per visitor, by the address the gateway sets, but
+# not for rush-load's buyers. A whole sale, with its faults, is the browser
+# check's: one sale runs at a time, and a sale takes minutes.
+rload=${RUSH_LOAD_TOKEN:-local-rush-load-only}
+for svc in rush rush-load; do
+  dc exec -T $svc /labcheck -netcheck
+  got=$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Memory}} {{.Config.User}} {{len .Mounts}} {{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$(dc ps -q $svc)")
+  [ "$got" = "true 134217728 nonroot:nonroot 0 showcase-lab" ] || { echo "$svc: container settings: $got"; exit 1; }
+done
+page=$(curl -fsS http://localhost:8090/)
+[[ $page == *"Sandbox: made-up events and play money."* ]] || { echo "rush: unexpected page"; exit 1; }
+[ "$(curl -fsS http://localhost:8090/healthz)" = ok ]
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X PATCH http://localhost:8090/v1/sales/current)" = 405 ]
+for path in /runs /runs/latest /hooks/settle/ses_x; do
+  code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $rload" -d '{}' "http://localhost:8090$path")
+  [ "$code" -ge 400 ] || { echo "rush: POST $path through the edge answered $code"; exit 1; }
+done
+out=$(dc exec -T edge wget -S -q -T 3 -O /dev/null --post-data='{"sale":"s1","buyers":1}' http://rush-load:8080/runs 2>&1 || true)
+[[ $out == *" 401 "* ]] || { echo "rush-load: a run without the token: $out"; exit 1; }
+out=$(dc exec -T edge wget -S -q -T 3 -O /dev/null --header "Authorization: Bearer $rload" http://rush-load:8080/runs/latest 2>&1 || true)
+[[ $out == *" 200 "* || $out == *" 404 "* ]] || { echo "rush-load: the latest run with the token: $out"; exit 1; }
+end=$((SECONDS + 30))
+until [ "$(curl -fsS http://localhost:8090/v1/ledger | jq '[.nodes[] | select(.up and .process == "running")] | length')" = 3 ]; do
+  [ $SECONDS -lt $end ] || { echo "rush: ledger nodes: $(curl -sS http://localhost:8090/v1/ledger)"; exit 1; }
+  sleep 1
+done
+[ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8090/v1/sales/current)" -lt 500 ]
+rush_sql() {
+  dc exec -T postgres psql -tA "postgresql://rush:${RUSH_DB_PASSWORD:-local-rush-only}@127.0.0.1/showcase" -c "$1" 2>&1
+}
+[ "$(rush_sql "SELECT rolsuper OR rolcreaterole OR rolcreatedb FROM pg_roles WHERE rolname = current_user")" = f ]
+[ "$(rush_sql "SELECT current_schema() || ' ' || count(*) FROM pg_tables WHERE schemaname = 'rush' AND tableowner = 'rush'
+  AND tablename IN ('orders', 'queue_entries', 'conveyor_jobs')")" = "rush 3" ]
+for table in public.conveyor_jobs settle.settle_payments relay.relay_endpoints; do
+  denied=$(rush_sql "SELECT count(*) FROM $table" || true)
+  [[ $denied == *"permission denied"* ]] || { echo "rush: the rush role can read $table: $denied"; exit 1; }
+done
+denied=$(settle_sql "SELECT count(*) FROM rush.orders" || true)
+[[ $denied == *"permission denied"* ]] || { echo "rush: the settle role can read rush's orders: $denied"; exit 1; }
+# Making buyers: twenty per visitor, then 429; rush-load's
+# token is not held to it. From inside the lab network, a fresh visitor
+# each run.
+visitor="2001:db8:3:$run::1"
+for i in $(seq 21); do
+  want=" 201 "; [ $i = 21 ] && want=" 429 "
+  out=$(dc exec -T edge wget -S -q -T 5 -O /dev/null --header "X-Real-IP: $visitor" --post-data= http://rush:8080/v1/buyers 2>&1 || true)
+  [[ $out == *"$want"* ]] || { echo "rush: buyer $i from one visitor: $out"; exit 1; }
+done
+out=$(dc exec -T edge wget -S -q -T 5 -O /dev/null --header "X-Real-IP: $visitor" --header "Authorization: Bearer $rload" \
+  --post-data= http://rush:8080/v1/buyers 2>&1 || true)
+[[ $out == *" 201 "* ]] || { echo "rush: a virtual buyer past the limit: $out"; exit 1; }
+h=$(curl -sS -D - -o /dev/null -X POST -H "X-Real-IP: $visitor" http://localhost:8090/v1/buyers | tr -d '\r' | tr '[:upper:]' '[:lower:]')
+[[ $h == *" 201 "* ]] || { echo "rush: the edge's own address, not the one a client sent, is the visitor: $h"; exit 1; }
+echo "rush checks passed"
 # pulse: isolated, read-only, its own database role. Only the page is routed;
 # relay's webhooks come in on :9088 on the lab network and must be signed,
 # and relay's publish API on :8090 needs the key. Every demo, checked through
@@ -326,7 +383,7 @@ done
 end=$((SECONDS + 150))
 until status=$(dc exec -T pulse /pulse status -config /etc/pulse/pulse.local.json) \
   && [ "$(awk 'NR > 1 && NF == 0 { exit } NR > 1 { print $2 }' <<<"$status" | sort -u)" = up ] \
-  && [ "$(awk 'NR > 1 && NF == 0 { exit } NR > 1' <<<"$status" | wc -l)" = 22 ]; do
+  && [ "$(awk 'NR > 1 && NF == 0 { exit } NR > 1' <<<"$status" | wc -l)" = 25 ]; do
   [ $SECONDS -lt $end ] || { echo "pulse: not every target is up"; echo "$status"; exit 1; }
   sleep 3
 done

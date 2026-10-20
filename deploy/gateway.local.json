@@ -36,6 +36,10 @@
       "name": "settle", "listen": [":8089"], "upstream": "http://settle:8080",
       "methods": ["GET", "HEAD", "POST"], "max_body_bytes": 16384,
       "key_limit": { "header": "Authorization", "rate": 10, "burst": 40 }
+    },
+    {
+      "name": "rush", "listen": [":8090"], "upstream": "http://rush:8080",
+      "methods": ["GET", "HEAD", "POST"], "max_body_bytes": 16384
     }
   ],
   "panel": { "listen": [":8087"] }

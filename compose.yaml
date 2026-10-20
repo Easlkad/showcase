@@ -1,5 +1,5 @@
 # The whole showcase: the gateway in front, then site, impact, conveyor,
-# jobradar, relay, throttle, quorum, pulse, settle, dedicated Postgres and egress, with
+# jobradar, relay, throttle, quorum, pulse, settle, rush, dedicated Postgres and egress, with
 # their limits and networks. Locally, add compose.local.yaml for an edge
 # proxy that publishes ports (internal networks cannot publish any).
 #
@@ -50,6 +50,11 @@ x-settle-build: &settle-build
   context: .
   dockerfile: cmd/settledemo/Dockerfile
   additional_contexts: { settle: ../settle, conveyor: ../conveyor, relay: ../relay, quorum: ../quorum, throttle: ../throttle }
+
+x-rush-build: &rush-build
+  context: .
+  dockerfile: cmd/rushdemo/Dockerfile
+  additional_contexts: { rush: ../rush, conveyor: ../conveyor, relay: ../relay, quorum: ../quorum, throttle: ../throttle }
 
 x-settle-peers: &settle-peers 1=http://settle-ledger1:8080,2=http://settle-ledger2:8080,3=http://settle-ledger3:8080
 
@@ -349,7 +354,14 @@ services:
       - X-Real-IP
       - -trusted-proxies
       - 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+      # rush sells with settle as a platform: a session a sale, at most
+      # three at once (an ended one counts until it is swept).
+      - -platform
+      - rush=http://rush:8080/hooks/settle
+      - -platform-sessions
+      - "3"
     environment:
+      SETTLE_PLATFORM_KEY_RUSH: ${RUSH_SETTLE_KEY:-settle_platform_localrushonly0000000000000000000}
       DATABASE_URL: postgres://settle:${SETTLE_DB_PASSWORD:-local-settle-only}@postgres:5432/showcase?sslmode=disable&search_path=settle&pool_max_conns=6
       SETTLE_LEDGER_TOKEN: ${SETTLE_LEDGER_TOKEN:-local-settle-ledger-only}
       SITE_URL: ${SITE_URL:-https://lab.easlkad.live}
@@ -407,6 +419,97 @@ services:
     command: [supervise, -admin, ":8081", --, -id, "3", -peers, *settle-peers, -listen, ":8080", -data, /data, -service, ledger]
     volumes: [settle-ledger3:/data]
 
+  # rush, the sandbox flash sale: its API and panel, the waiting room, the
+  # order sagas on conveyor and the reconciliation, in one process. It is a
+  # customer of settle's, through settle's API with a platform key, and
+  # settle's webhooks come to it directly on the lab network. Its seats are
+  # accounts in settle's ledger cluster (rush_ prefixed), so killing the
+  # leader from rush's panel stalls settle's payments too. Its tables and
+  # conveyor's live in the rush schema, reachable only by the rush role.
+  # Only the panel and the API are routed, through the gateway.
+  rush:
+    <<: *hardening
+    build: *rush-build
+    networks: [lab]
+    command:
+      - -ledger
+      - *settle-peers
+      - -ledger-admin
+      - 1=http://settle-ledger1:8081,2=http://settle-ledger2:8081,3=http://settle-ledger3:8081
+      - -settle
+      - http://settle:8080
+      - -load
+      - http://rush-load:8080
+      - -db-conns
+      - "20"
+      # Set by the gateway, which removes any the client sent.
+      - -client-ip-header
+      - X-Real-IP
+      - -trusted-proxies
+      - 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+    environment:
+      DATABASE_URL: postgres://rush:${RUSH_DB_PASSWORD:-local-rush-only}@postgres:5432/showcase?sslmode=disable&search_path=rush
+      RUSH_LEDGER_TOKEN: ${SETTLE_LEDGER_TOKEN:-local-settle-ledger-only}
+      RUSH_SETTLE_KEY: ${RUSH_SETTLE_KEY:-settle_platform_localrushonly0000000000000000000}
+      RUSH_TICKET_SECRET: ${RUSH_TICKET_SECRET:-local-rush-ticket-secret-only-0000000}
+      RUSH_LOAD_TOKEN: ${RUSH_LOAD_TOKEN:-local-rush-load-only}
+      SITE_URL: ${SITE_URL:-https://lab.easlkad.live}
+      GOMEMLIMIT: 96MiB
+    stop_grace_period: 20s
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    depends_on:
+      rush-db: { condition: service_completed_successfully }
+      settle: { condition: service_healthy }
+
+  # rush's virtual buyers: a run of up to 2000 at a time, only when rush
+  # asks (a visitor started a sale). They use rush's public API like a
+  # visitor, but directly on the lab network; nothing routes to this.
+  rush-load:
+    <<: *hardening
+    build: *rush-build
+    entrypoint: [/rush-load]
+    command: [-serve, ":8080", -url, "http://rush:8080"]
+    networks: [lab]
+    environment:
+      RUSH_LOAD_TOKEN: ${RUSH_LOAD_TOKEN:-local-rush-load-only}
+      GOMEMLIMIT: 96MiB
+    stop_grace_period: 10s
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+
+  # One-shot, like settle-db: the rush role and its own schema, which also
+  # holds rush's conveyor tables. At most twenty-four connections: the pool
+  # of twenty, two for the waiting room's rate limit, two for conveyor's
+  # client.
+  rush-db:
+    <<: *hardening
+    image: postgres:18.6-alpine
+    restart: "no"
+    networks: [lab]
+    environment:
+      PGHOST: postgres
+      PGUSER: showcase
+      PGDATABASE: showcase
+      PGPASSWORD: ${SHOWCASE_DB_PASSWORD:-local-showcase-only}
+      RUSH_DB_PASSWORD: ${RUSH_DB_PASSWORD:-local-rush-only}
+    entrypoint: [sh, -c]
+    command:
+      - |
+        psql -v ON_ERROR_STOP=1 -v pw="$$RUSH_DB_PASSWORD" <<'SQL'
+        SELECT 'CREATE ROLE rush' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'rush') \gexec
+        ALTER ROLE rush WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION CONNECTION LIMIT 24 PASSWORD :'pw';
+        CREATE SCHEMA IF NOT EXISTS rush AUTHORIZATION rush;
+        ALTER ROLE rush SET search_path = rush;
+        SQL
+    mem_limit: 32m
+    cpus: 0.25
+    pids_limit: 16
+    depends_on:
+      postgres: { condition: service_healthy }
+
   postgres:
     <<: *hardening
     image: postgres:18.6-alpine
@@ -420,10 +523,13 @@ services:
     # The image entrypoint needs these only to initialize its own volume,
     # then drops to the postgres user. No privileged or host access.
     cap_add: [CHOWN, FOWNER, SETUID, SETGID, DAC_OVERRIDE]
-    mem_limit: 256m
-    cpus: 0.5
-    pids_limit: 64
-    command: [postgres, -c, shared_buffers=32MB, -c, max_connections=50]
+    # Measured during a rush sale: about 250 MiB with 72 connections, and
+    # the whole of half a CPU.
+    mem_limit: 384m
+    cpus: 1.0
+    # A process per connection: max_connections, plus a dozen of its own.
+    pids_limit: 128
+    command: [postgres, -c, shared_buffers=32MB, -c, max_connections=80]
     healthcheck:
       test: [CMD-SHELL, pg_isready -U showcase -d showcase]
       interval: 5s

@@ -27,6 +27,28 @@ type Project struct {
 // projects is the order shown on the home page.
 var projects = []Project{
 	{
+		Slug:    "rush",
+		Name:    "rush",
+		Tagline: "A sandbox flash sale: 400 seats, 2000 virtual buyers at once, no seat sold twice and nobody charged twice.",
+		Status:  StatusLive,
+		Stack:   []string{"Go", "PostgreSQL", "Raft", "conveyor", "settle"},
+		Story: []string{
+			"rush sells the seats of a fictional concert the moment a sale opens, when everyone arrives in the same second: play money, made-up events, no real tickets. It is there to solve the hard parts of that moment on a small scale: never selling a seat twice, giving a seat back when its payment never comes, a fair waiting room, a limit per buyer that two checkouts at once cannot get around, and paying through an outside payment provider without ever charging twice. That provider is settle, the other sandbox on this site: rush is its customer, through its public API and its signed webhooks, like any shop would be.",
+			"When a sale opens, every buyer gets a number in a waiting room kept in Postgres, and throttle lets them in at a fixed rate, oldest number first, with a signed entry that expires. Seats are accounts in the same Raft ledger settle keeps its money in: holding a seat is a pending transfer, selling it posts the transfer, giving it back voids it. A seat holds one unit, so a second hold is refused by the ledger itself, and an order's seats are held in one batch, so an order is always sold or given back whole.",
+			"Each checkout is a saga on conveyor: hold the seats, create the payment at settle under an idempotency key derived from the order, wait for settle's webhook or ask settle, then sell the seats and sign the tickets. If the reservation runs out first, the seats go back, and a payment that arrives late is refunded. A reconciliation compares rush's orders, the ledger and settle's payments, fixes what is safe to fix and reports the rest. When a sale closes it is reconciled one last time and its accounts are removed from the ledger.",
+			"Start a sale and 2000 virtual buyers race you for 400 seats. Wait in line, pick seats and pay, or break things on the way: kill the ledger's leader in the middle of the sale (settle's payments stall too, it is the same cluster), break the webhook receiver so rush has to ask settle, make the bank time out, send the same checkout twice, or walk away from a hold and watch the seats come back. At the end, seats sold equal payments kept equal tickets issued, and nothing is sold or charged twice.",
+		},
+		Highlights: []string{
+			"Seats as accounts in a Raft ledger: overselling is refused by the ledger, tested in quorum's deterministic simulator",
+			"A waiting room in Postgres: gapless numbers, a fixed rate let in oldest first, signed entries that expire",
+			"Checkout as a conveyor saga with compensations, tested with a crash before and after every step",
+			"A real customer of settle: idempotent payments, signed webhooks, asking settle when a webhook never comes",
+			"Reconciliation of orders, ledger and payments that fixes what is safe: leaked holds, missing tickets, late payments",
+			"Live demo: 2000 virtual buyers, kill the ledger's leader mid-sale, break webhooks, send a checkout twice",
+		},
+		DemoURL: "https://rush.easlkad.live",
+	},
+	{
 		Slug:    "settle",
 		Name:    "settle",
 		Tagline: "A sandbox payment API built on my own engines: no double charges and no lost money, whatever you break.",

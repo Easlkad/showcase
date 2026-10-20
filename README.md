@@ -8,11 +8,12 @@ demos of my Go backend projects, served from my home server.
 | `cmd/gateway` | [gateway](#gateway): the reverse proxy every request goes through | distroless, ~29 MB, ~15 MB RAM |
 | `cmd/pulsedemo` | [pulse](#pulse): the status page, checks on conveyor, incidents through relay | distroless, nonroot |
 | `cmd/settledemo` | [settle](#settle): the sandbox payment API and its three ledger nodes | distroless, nonroot, ~51 MB |
+| `cmd/rushdemo` | [rush](#rush): the sandbox flash sale and its virtual buyers | distroless, nonroot, ~49 MB, ~13 MB RAM idle |
 | `site` (repo root) | the project index, lab.easlkad.live | distroless, ~19 MB, ~5 MB RAM |
 | `cmd/impactdemo` | [impact](https://github.com/Easlkad/impact) live demo: paste a PR, get the report | alpine + git, ~51 MB, ~20 MB RAM idle |
 | `cmd/egress` | allowlist CONNECT proxy, the demos' only way out | distroless, ~15 MB, ~5 MB RAM |
 | `cmd/conveyordemo` | public queue dashboard and a supervised crash-demo worker | distroless, nonroot |
-| `postgres` | dedicated durable queue storage, no published port | Postgres 18, 256 MB limit |
+| `postgres` | dedicated durable queue storage, no published port | Postgres 18, 384 MB limit |
 
 The site and egress proxy use the Go standard library. The demos also use
 conveyor and pgx. Templates, CSS and htmx are embedded; no CDN requests.
@@ -32,7 +33,7 @@ gateway, which routes by port locally and by Host in production:
 docker compose -f compose.yaml -f compose.local.yaml up --build
 # site :8080, impact :8081, conveyor dashboard :8082, jobradar demo :8083,
 # relay demo :8084, throttle demo :8085, quorum demo :8086, gateway panel :8087,
-# pulse status page :8088, settle :8089
+# pulse status page :8088, settle :8089, rush :8090
 ```
 
 ## Network isolation
@@ -141,8 +142,9 @@ History is pruned in bounded batches, retaining at least ten minutes and the
 latest 500 jobs. Demo retries are limited to five attempts. This is a recovery
 demonstration, not a throughput benchmark or a promise of unlimited retries.
 
-Postgres uses its own internal-network container and volume, with a 256 MB
-memory limit and no published port. Total service memory limits are 1280 MB
+Postgres uses its own internal-network container and volume, with a 384 MB
+memory limit (a rush sale takes it to about 250 MB with 72 of its 80
+connections) and no published port. Total service memory limits are 2624 MB
 (plus the local nginx edge). `SHOWCASE_DB_PASSWORD` defaults to a local-only
 password; set it before initializing a deployment volume. Changing it later
 does not change an existing Postgres user's password.
@@ -409,20 +411,71 @@ books sum to zero), a clean reconciliation, the key limit and the session
 limit. The browser check plays every fault of the panel, so run it at most
 a few times in ten minutes: the local edge is one visitor.
 
+## rush
+
+rush (`../rush`, on `../conveyor`, `../relay`, `../quorum` and
+`../throttle`) is the sandbox flash sale on `rush.easlkad.live` (locally
+:8090): made-up events, play money, no real tickets. A visitor starts a sale
+of 400 seats and 2000 virtual buyers race them for it: one sale at a time,
+closed when sold out, after 90 s with nobody new, or after 10 minutes, and
+the next may start a minute later. One process serves the panel and the
+JSON API, keeps the waiting room, runs every checkout as a conveyor saga and
+reconciles the open sales every minute. Its tables and conveyor's live in
+the `rush` schema, owned by the `rush` role that the one-shot `rush-db`
+creates (pool of twenty, twenty-four connections at most). 128 MB, 0.5 CPU.
+
+rush is a customer of settle's: it pays through settle's API with a
+platform key (`RUSH_SETTLE_KEY`, which settle reads as
+`SETTLE_PLATFORM_KEY_RUSH`), a settle session per sale, and settle delivers
+its webhooks to rush directly on the lab network. Its seats are accounts in
+settle's ledger cluster (`rush_` prefixed, removed when a sale closes), so
+the panel's "kill the leader" stalls settle's payments too; it goes through
+the same supervisors with `SETTLE_LEDGER_TOKEN`. `rush-load`, the virtual
+buyers, runs from the same image (`/rush-load -serve`) when rush asks with
+`RUSH_LOAD_TOKEN`, and uses rush's public API directly; nothing routes to
+it. 128 MB, 0.5 CPU.
+
+The gateway's IP limit applies as everywhere; rush limits each buyer's
+requests and making buyers to twenty per visitor in ten minutes, by the
+`X-Real-IP` the gateway sets (rush-load's buyers carry its token and are
+spared). `cmd/rushdemo/Dockerfile` builds one image for both roles from the
+five repositories, runs rush's vet and tests (`-short`; the inventory's
+simulation and its tests on real three-node clusters run, Postgres and
+settle tests skip) and adds `labcheck`.
+
+```sh
+node scripts/check-rush.mjs         # browser check, stack running; a whole sale with its faults, 5 to 15 minutes
+```
+
+`verify.sh` checks isolation and the container settings of rush and
+rush-load, that only the panel and the API are routed and rush-load wants
+its token, that rush sees the three ledger nodes through their supervisors,
+that the rush role reads no other schema and the settle role not rush's,
+and the limit on making buyers. A whole sale is the browser check's: it
+starts one (waiting out one under way and the cooldown), kills the ledger's
+leader while the buyers arrive, breaks the webhook receiver, queues, holds
+two seats with the same checkout sent twice, pays (the outcome learned by
+asking settle), takes the ticket to the door twice, lets a hold go, and once
+the sale closes checks the final reconciliation: seats sold = payments kept
+= tickets, nothing sold or charged twice, no hold left.
+
 ## Deploy
 
 `compose.yaml` describes the services with their limits (CPU, memory,
 pids), read-only root filesystems, dropped capabilities and networks.
 Traffic arrives through a Cloudflare Tunnel and Traefik, which routes every
 lab domain to `gateway:8080`: `lab`, `impact`, `conveyor`, `jobradar`,
-`relay`, `throttle`, `quorum`, `gateway`, `status` and `settle` `.easlkad.live`. No demo has a
+`relay`, `throttle`, `quorum`, `gateway`, `status`, `settle` and `rush` `.easlkad.live`. No demo has a
 domain of its own any more; the gateway picks the demo by Host. Set
 `RELAY_DB_PASSWORD` (the relay role's password) next to `SHOWCASE_DB_PASSWORD`,
 and `QUORUM_TOKEN` (shared by the quorum nodes, supervisors and page). For
 pulse: `PULSE_DB_PASSWORD`, `RELAY_API_KEY` (pulse publishes to relay with it)
 and `PULSE_WEBHOOK_SECRET` (`whsec_` and 32 random bytes in base64; relay signs
 pulse's webhooks with it). For settle: `SETTLE_DB_PASSWORD` and
-`SETTLE_LEDGER_TOKEN` (shared by its ledger nodes, their supervisors and settle).
+`SETTLE_LEDGER_TOKEN` (shared by its ledger nodes, their supervisors, settle
+and rush). For rush: `RUSH_DB_PASSWORD`, `RUSH_SETTLE_KEY` (`settle_platform_`
+and 32 letters and digits; settle and rush read the same variable),
+`RUSH_TICKET_SECRET` (at least 32 bytes) and `RUSH_LOAD_TOKEN`.
 Because jobradar is private, its build context must be provided at deploy
 time (for example a deploy key or an image built elsewhere); that choice is
 still open.

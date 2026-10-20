@@ -160,7 +160,7 @@ try {
     assert(await evaluate(`[...document.querySelectorAll("a")].some(a=>a.href.startsWith(${JSON.stringify(base)}))`), 'site does not link the demo');
     await go(siteURL + '/', 'document.querySelector(".flow")');
     const links = await evaluate('[...document.querySelectorAll(".flow a.flow-box")].map(a=>[a.querySelector("b").innerText,a.href])');
-    assert.deepEqual(links.map(l => l[0]), ['gateway', 'throttle', 'settle', 'conveyor', 'quorum', 'relay', 'pulse'], 'diagram boxes');
+    assert.deepEqual(links.map(l => l[0]), ['gateway', 'throttle', 'rush', 'settle', 'conveyor', 'quorum', 'relay', 'pulse'], 'diagram boxes');
     assert(links.every(l => /^http:\/\/localhost:80\d\d\/$/.test(l[1])), 'diagram links: ' + JSON.stringify(links));
     assert(links.find(l => l[0] === 'settle')[1].startsWith(base), 'diagram does not link settle');
     await noOverflow('site home at 1200px');

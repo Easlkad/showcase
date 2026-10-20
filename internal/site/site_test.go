@@ -125,10 +125,11 @@ func TestDemoLinks(t *testing.T) {
 	}
 }
 
-// The home page's diagram links every engine settle runs on to its demo,
-// following the same overrides as the cards.
+// The home page's diagram links rush, settle and every engine they run on to
+// its demo, following the same overrides as the cards.
 func TestFlowLinksEveryEngine(t *testing.T) {
-	h, err := New(Config{DemoURLs: map[string]string{"settle": "http://localhost:8089", "quorum": "http://localhost:8086"}})
+	h, err := New(Config{DemoURLs: map[string]string{"rush": "http://localhost:8090", "settle": "http://localhost:8089",
+		"quorum": "http://localhost:8086"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +144,7 @@ func TestFlowLinksEveryEngine(t *testing.T) {
 			t.Errorf("diagram lacks a link to %s's demo", slug)
 		}
 	}
-	for _, u := range []string{"http://localhost:8089", "http://localhost:8086"} {
+	for _, u := range []string{"http://localhost:8090", "http://localhost:8089", "http://localhost:8086"} {
 		if !strings.Contains(flow, `href="`+u+`"`) {
 			t.Errorf("diagram lacks the overridden %s", u)
 		}

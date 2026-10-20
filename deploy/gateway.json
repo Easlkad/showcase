@@ -37,6 +37,10 @@
       "name": "settle", "hosts": ["settle.easlkad.live"], "upstream": "http://settle:8080",
       "methods": ["GET", "HEAD", "POST"], "max_body_bytes": 16384,
       "key_limit": { "header": "Authorization", "rate": 10, "burst": 40 }
+    },
+    {
+      "name": "rush", "hosts": ["rush.easlkad.live"], "upstream": "http://rush:8080",
+      "methods": ["GET", "HEAD", "POST"], "max_body_bytes": 16384
     }
   ],
   "panel": { "hosts": ["gateway.easlkad.live"] }

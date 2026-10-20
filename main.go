@@ -67,6 +67,9 @@ func serve(addr string, logger *slog.Logger) error {
 	if u := os.Getenv("SETTLE_URL"); u != "" {
 		cfg.DemoURLs["settle"] = u
 	}
+	if u := os.Getenv("RUSH_URL"); u != "" {
+		cfg.DemoURLs["rush"] = u
+	}
 	if u := os.Getenv("PULSE_URL"); u != "" {
 		cfg.DemoURLs["pulse"] = u
 	}
