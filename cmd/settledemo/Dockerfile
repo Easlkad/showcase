@@ -32,6 +32,9 @@ COPY --from=quorum kv ./kv
 COPY --from=quorum ledger ./ledger
 COPY --from=quorum storage ./storage
 COPY --from=quorum cluster ./cluster
+COPY --from=quorum sim ./sim
+COPY --from=quorum simtest ./simtest
+COPY --from=quorum lincheck ./lincheck
 COPY --from=quorum internal ./internal
 COPY --from=quorum cmd ./cmd
 RUN go vet ./ledger ./rsm ./cluster ./cmd/quorum && go test -short ./ledger ./rsm \
