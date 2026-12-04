@@ -54,12 +54,12 @@ x-quorum-node: &quorum-node
 x-settle-build: &settle-build
   context: .
   dockerfile: cmd/settledemo/Dockerfile
-  additional_contexts: { settle: "https://github.com/Easlkad/settle.git#v0.1.0" }
+  additional_contexts: { settle: "https://github.com/Easlkad/settle.git#v0.1.1" }
 
 x-rush-build: &rush-build
   context: .
   dockerfile: cmd/rushdemo/Dockerfile
-  additional_contexts: { rush: "https://github.com/Easlkad/rush.git#v0.1.0" }
+  additional_contexts: { rush: "https://github.com/Easlkad/rush.git#v0.1.1" }
 
 x-settle-peers: &settle-peers 1=http://settle-ledger1:8080,2=http://settle-ledger2:8080,3=http://settle-ledger3:8080
 
@@ -172,7 +172,7 @@ services:
     build:
       context: .
       dockerfile: cmd/relaydemo/Dockerfile
-      additional_contexts: { relay: "https://github.com/Easlkad/relay.git#v0.1.0" }
+      additional_contexts: { relay: "https://github.com/Easlkad/relay.git#v0.1.1" }
     networks: [lab]
     command: [-api-addr, ":8090", -pulse, "http://pulse:9088/hooks/relay"]
     environment:
@@ -226,7 +226,7 @@ services:
     build:
       context: .
       dockerfile: cmd/pulsedemo/Dockerfile
-      additional_contexts: { pulse: "https://github.com/Easlkad/pulse.git#v0.1.0" }
+      additional_contexts: { pulse: "https://github.com/Easlkad/pulse.git#v0.1.1" }
     networks: [lab]
     environment:
       DATABASE_URL: postgres://pulse:${PULSE_DB_PASSWORD:-local-pulse-only}@postgres:5432/showcase?sslmode=disable&search_path=pulse&pool_max_conns=6
