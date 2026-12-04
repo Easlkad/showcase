@@ -102,12 +102,10 @@ impact is used through its CLI and its versioned JSON schema, pinned in
 
 ## conveyor integration
 
-For now the library lives alongside this repository: `../conveyor`.
-`go.mod` uses `require conveyor v0.0.0` and `replace conveyor => ../conveyor`.
-Compose passes that directory as a named Docker build context, so the whole
-stack builds locally without publishing the library or copying its code here.
-Keep both project directories next to each other. Standalone image builds
-need `--build-context conveyor=../conveyor`.
+The library is [conveyor](https://github.com/Easlkad/conveyor), required in
+`go.mod` at a tagged version (`github.com/Easlkad/conveyor v0.1.0`) and
+downloaded like any other module, so the site, impact, conveyor and egress
+images build from this repository alone.
 
 Impact submissions are durable conveyor jobs in the `impact` queue. Admission
 and deduplication share a Postgres transaction lock: at most nine unfinished
@@ -173,27 +171,24 @@ This uses a separate headless browser profile, verifies 400 px layout, htmx,
 real worker crash/recovery, the job-detail fragment and JavaScript-disabled
 refresh. Screenshots are written to ignored `.artifacts/`.
 
-To publish conveyor later: change its module path and internal imports to
-`github.com/Easlkad/conveyor`, tag a version, update showcase's import and
-require paths, remove `replace`, and remove the named build context/COPY
-from the Dockerfiles. Run `go mod tidy` and verification again. No queue or
-dashboard behavior needs to change. Local `replace` builds cannot be deployed
-from the showcase GitHub checkout alone.
-
 ## jobradar demo
 
-jobradar (a private repository, checked out next to this one as
-`../jobradar`) has a `demo` command: its own UI, read-only, on a fictional
-dataset embedded in the binary. Postings, candidate and results are frozen;
-eligibility, fit scores and two tailored CVs were produced once by its real
-pipeline. The container makes no LLM calls, fetches nothing, has no volume
-and writes nothing; it sits on the internal `lab` network only (64 MB,
-0.25 CPU).
+jobradar (a private repository) has a `demo` command: its own UI, read-only,
+on a fictional dataset embedded in the binary. Postings, candidate and
+results are frozen; eligibility, fit scores and two tailored CVs were
+produced once by its real pipeline. The container makes no LLM calls,
+fetches nothing, has no volume and writes nothing; it sits on the internal
+`lab` network only (64 MB, 0.25 CPU).
 
-`cmd/jobradardemo/Dockerfile` copies only jobradar's `go.mod`, `go.sum`,
-`cmd/` and `internal/` (never its `data/`, configs, binaries or notes), runs
-its tests, and adds `labcheck` from this repository for `-healthcheck` and
-`-netcheck`, so jobradar carries no showcase code.
+Because the repository is private, the demo is built and deployed from it on
+its own: `demo.Dockerfile` and `compose.demo.yaml` there. The Dockerfile
+copies only jobradar's `go.mod`, `go.sum`, `cmd/` and `internal/` (never its
+`data/`, configs, binaries or notes; a `.dockerignore` keeps them out of the
+context too), runs its tests, and installs `labcheck` from this module's
+tagged release for `-healthcheck` and `-netcheck`. Its compose file joins
+the `showcase-lab` network this stack creates, where the gateway reaches it
+as `jobradar:8080`. Locally, `compose.local.yaml` builds it from
+`../jobradar` into this stack.
 
 ```sh
 bash scripts/scan-jobradar-image.sh # in WSL, after a build
@@ -209,7 +204,7 @@ that write requests are refused.
 
 ## relay demo
 
-relay (`../relay`, webhook delivery on conveyor) has a `demo` command: the
+relay ([relay](https://github.com/Easlkad/relay), webhook delivery on conveyor) has a `demo` command: the
 delivery worker, its dashboard in demo mode and five demo receivers in one
 process. The receivers (healthy, flaky, slow, outage, wrong secret) listen
 on `127.0.0.1:9100` inside the container. Every event goes to all five, and
@@ -240,7 +235,7 @@ and the relay role's rights.
 
 ## throttle demo
 
-throttle (`../throttle`, a rate limiting library) has a visualizer,
+throttle ([throttle](https://github.com/Easlkad/throttle), a rate limiting library) has a visualizer,
 `cmd/throttledemo`: every visitor gets a private in-memory session in which
 the five algorithms receive exactly the same requests (one, a burst, a
 steady stream, or a burst just before and just after a window boundary),
@@ -268,7 +263,7 @@ when the client sends its own `X-Real-IP`.
 
 ## quorum demo
 
-quorum (`../quorum`, a Raft key-value store) runs as a real three-node
+quorum ([quorum](https://github.com/Easlkad/quorum), a Raft key-value store) runs as a real three-node
 cluster: `quorum-node1..3` each run `quorum supervise`, which starts the node
 as its own child process, kills it with SIGKILL when the page asks and
 restarts it a few seconds later from the container's own volume (`/data`:
@@ -297,7 +292,7 @@ killed node comes back holding it) and restarting a node's container.
 
 ## gateway
 
-gateway (`../gateway`, a reverse proxy, rate limited with `../throttle`)
+gateway ([gateway](https://github.com/Easlkad/gateway), a reverse proxy, rate limited with [throttle](https://github.com/Easlkad/throttle))
 stands in front of the site and every demo: Traefik (locally the nginx edge)
 routes all lab domains to it and nothing else. It routes by Host, limits
 each visitor to 20 requests a second (burst 200) over all demos together,
@@ -316,9 +311,9 @@ edge's `X-Real-IP`); the local compose file picks the second. The admin port
 (:9087, `/metrics` in Prometheus format and `/healthz`) is reachable on the
 lab network only. 64 MB, 0.5 CPU.
 
-`cmd/gateway/Dockerfile` copies gateway's and throttle's `go.mod` and Go
-packages side by side (gateway uses a `replace`), runs gateway's vet and
-tests and adds `labcheck`.
+`cmd/gateway/Dockerfile` copies gateway's `go.mod`, `go.sum` and Go
+packages (throttle comes from the version gateway's `go.mod` requires), runs
+gateway's vet and tests and adds `labcheck`.
 
 ```sh
 node scripts/check-gateway.mjs      # browser check, stack running; breaks the canary
@@ -333,7 +328,7 @@ its breaker (themed 503 with `Retry-After`) and starting it closes it again.
 
 ## pulse
 
-pulse (`../pulse`, on `../conveyor`, notifying through `../relay`) is the
+pulse ([pulse](https://github.com/Easlkad/pulse), on [conveyor](https://github.com/Easlkad/conveyor), notifying through [relay](https://github.com/Easlkad/relay)) is the
 status page on `status.easlkad.live` (locally :8088). It checks every demo
 every 30 s twice: through the gateway by Host, the way visitors reach it,
 and directly at the demo's `/healthz` (the gateway's at its admin port). The
@@ -370,8 +365,8 @@ Run it a minute apart from `check-gateway.mjs`, which breaks the same canary.
 
 ## settle
 
-settle (`../settle`, on `../conveyor`, `../relay`, `../quorum` and
-`../throttle`) is the sandbox payment API on `settle.easlkad.live` (locally
+settle ([settle](https://github.com/Easlkad/settle), on [conveyor](https://github.com/Easlkad/conveyor), [relay](https://github.com/Easlkad/relay), [quorum](https://github.com/Easlkad/quorum) and
+[throttle](https://github.com/Easlkad/throttle)) is the sandbox payment API on `settle.easlkad.live` (locally
 :8089): play money, no card data, no real payments. One process serves the
 panel and the JSON API, runs every payment and refund as a conveyor saga,
 delivers payment events through relay, reconciles the books every minute
@@ -413,8 +408,8 @@ a few times in ten minutes: the local edge is one visitor.
 
 ## rush
 
-rush (`../rush`, on `../conveyor`, `../relay`, `../quorum` and
-`../throttle`) is the sandbox flash sale on `rush.easlkad.live` (locally
+rush ([rush](https://github.com/Easlkad/rush), on [conveyor](https://github.com/Easlkad/conveyor), [relay](https://github.com/Easlkad/relay), [quorum](https://github.com/Easlkad/quorum) and
+[throttle](https://github.com/Easlkad/throttle)) is the sandbox flash sale on `rush.easlkad.live` (locally
 :8090): made-up events, play money, no real tickets. A visitor starts a sale
 of 400 seats and 2000 virtual buyers race them for it: one sale at a time,
 closed when sold out, after 90 s with nobody new, or after 10 minutes, and
@@ -476,7 +471,16 @@ pulse's webhooks with it). For settle: `SETTLE_DB_PASSWORD` and
 and rush). For rush: `RUSH_DB_PASSWORD`, `RUSH_SETTLE_KEY` (`settle_platform_`
 and 32 letters and digits; settle and rush read the same variable),
 `RUSH_TICKET_SECRET` (at least 32 bytes) and `RUSH_LOAD_TOKEN`.
-Because jobradar is private, its build context must be provided at deploy
-time (for example a deploy key or an image built elsewhere); that choice is
-still open.
-Repository publication, push and server deployment are handled by the owner.
+
+The engines are built from tagged releases of their own repositories:
+`additional_contexts` in `compose.yaml` names a git URL and tag for each
+(`https://github.com/Easlkad/relay.git#v0.1.0`), and every engine requires
+the others at tagged versions in its `go.mod`, so the showcase checkout
+builds on its own. To ship a change in an engine, tag a new release there
+and bump the tag here (and in the `go.mod` of engines that use it).
+`compose.local.yaml` builds from the folders next to this repository
+instead, so local changes can be tried before a release.
+
+jobradar runs as a second stack from its private repository
+(`compose.demo.yaml`, see [jobradar demo](#jobradar-demo)), deployed after
+this one so the `showcase-lab` network exists.

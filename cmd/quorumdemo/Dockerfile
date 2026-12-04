@@ -1,5 +1,6 @@
 # quorum's demo (cmd/quorum and cmd/quorumdemo), built from the quorum
-# repository next to this one. Build from the showcase repository root:
+# repository. Build from the showcase repository root (compose.yaml points
+# the context at a tagged GitHub release instead):
 #   docker build --build-context quorum=../quorum -f cmd/quorumdemo/Dockerfile .
 #
 # One image for both roles: the three cluster members run

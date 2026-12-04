@@ -15,7 +15,7 @@ import (
 	"syscall"
 	"time"
 
-	"conveyor"
+	"github.com/Easlkad/conveyor"
 	"github.com/Easlkad/showcase/internal/health"
 	"github.com/Easlkad/showcase/internal/netcheck"
 	"github.com/Easlkad/showcase/internal/queuedemo"

@@ -2,7 +2,7 @@ package queuedemo
 
 import (
 	"context"
-	"conveyor"
+	"github.com/Easlkad/conveyor"
 	"github.com/Easlkad/showcase/internal/workerstate"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"time"

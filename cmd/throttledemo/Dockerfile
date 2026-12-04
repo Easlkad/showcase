@@ -1,5 +1,6 @@
 # throttle's public demo (cmd/throttledemo), built from the throttle
-# repository next to this one. Build from the showcase repository root:
+# repository. Build from the showcase repository root (compose.yaml points
+# the context at a tagged GitHub release instead):
 #   docker build --build-context throttle=../throttle -f cmd/throttledemo/Dockerfile .
 #
 # Only throttle's go.mod, go.sum and the Go packages the demo uses are

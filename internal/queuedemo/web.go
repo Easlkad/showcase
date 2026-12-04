@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"conveyor"
+	"github.com/Easlkad/conveyor"
 	"github.com/Easlkad/showcase/internal/theme"
 	"github.com/Easlkad/showcase/internal/workerstate"
 	"github.com/jackc/pgx/v5"

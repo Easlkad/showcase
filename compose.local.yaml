@@ -5,10 +5,20 @@
 # :8087, pulse's status page on :8088, settle on :8089 and rush on :8090.
 # Like Traefik, it sends everything to the gateway; locally the gateway
 # routes by the port a request came in on instead of by Host.
+#
+# The engines are built from the folders next to this repository instead of
+# the tagged GitHub releases compose.yaml names, so local changes can be
+# tried before they are released.
+x-quorum-local: &quorum-local { additional_contexts: { quorum: ../quorum } }
+x-settle-local: &settle-local { additional_contexts: { settle: ../settle } }
+x-rush-local: &rush-local { additional_contexts: { rush: ../rush } }
+
 services:
   gateway:
+    build: { additional_contexts: { gateway: ../gateway } }
     command: [-config, /etc/gateway/gateway.local.json]
   pulse:
+    build: { additional_contexts: { pulse: ../pulse } }
     command: [-config, /etc/pulse/pulse.local.json]
   site:
     environment:
@@ -40,24 +50,49 @@ services:
     volumes:
       - ./deploy/edge.local.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on: [gateway]
+  # In production jobradar is a stack of its own (compose.demo.yaml in the
+  # private jobradar repository); locally it joins this one, built from the
+  # folder next to this repository, with the same limits.
   jobradar:
+    build: { context: ../jobradar, dockerfile: demo.Dockerfile }
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    networks: [lab]
     environment:
       SITE_URL: http://localhost:8080
+      GOMEMLIMIT: 48MiB
+    mem_limit: 64m
+    cpus: 0.25
+    pids_limit: 64
   relay:
+    build: { additional_contexts: { relay: ../relay } }
     environment:
       SITE_URL: http://localhost:8080
   throttle:
+    build: { additional_contexts: { throttle: ../throttle } }
     environment:
       SITE_URL: http://localhost:8080
   quorum:
+    build: *quorum-local
     environment:
       SITE_URL: http://localhost:8080
+  quorum-node1: { build: *quorum-local }
+  quorum-node2: { build: *quorum-local }
+  quorum-node3: { build: *quorum-local }
   settle:
+    build: *settle-local
     environment:
       SITE_URL: http://localhost:8080
+  settle-ledger1: { build: *settle-local }
+  settle-ledger2: { build: *settle-local }
+  settle-ledger3: { build: *settle-local }
   rush:
+    build: *rush-local
     environment:
       SITE_URL: http://localhost:8080
+  rush-load: { build: *rush-local }
   impact:
     environment:
       SITE_URL: http://localhost:8080

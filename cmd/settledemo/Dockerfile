@@ -1,50 +1,29 @@
-# settle, the sandbox payment platform, built from the settle repository and
-# the engines it runs on. Build from the showcase repository root:
-#   docker build --build-context settle=../settle --build-context conveyor=../conveyor \
-#     --build-context relay=../relay --build-context quorum=../quorum \
-#     --build-context throttle=../throttle -f cmd/settledemo/Dockerfile .
+# settle, the sandbox payment platform, built from the settle repository.
+# Build from the showcase repository root:
+#   docker build --build-context settle=../settle -f cmd/settledemo/Dockerfile .
+# compose.yaml points the context at a tagged GitHub release instead.
 #
 # One image for both roles: settle (the default) and its three ledger nodes,
-# which run "/quorum supervise ... -service ledger". settle uses conveyor,
-# relay, quorum and throttle through local replaces, so all five are built
-# side by side. Only go.mod files and the Go packages that are used are
-# copied: notes, scripts and compose files never reach the build.
+# which run "/quorum supervise ... -service ledger". conveyor, relay, quorum
+# and throttle come from the module versions in settle's go.mod, so the
+# ledger node is always the quorum release settle's ledger client was built
+# against. Only go.mod files and the Go packages that are used are copied:
+# notes, scripts and compose files never reach the build.
 FROM golang:1.27.2-alpine AS build
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-trimpath
-COPY --from=conveyor . /src/conveyor
-WORKDIR /src/relay
-COPY --from=relay go.mod go.sum ./
-COPY --from=relay delivery ./delivery
-COPY --from=relay signing ./signing
-COPY --from=relay store ./store
-COPY --from=relay verify ./verify
-WORKDIR /src/throttle
-COPY --from=throttle go.mod go.sum *.go ./
-COPY --from=throttle throttlehttp ./throttlehttp
-
-# The ledger node. -short: the simulations run a tenth of their seeds; the
-# full runs are part of the quorum repository's own tests.
-WORKDIR /src/quorum
-COPY --from=quorum go.mod ./
-COPY --from=quorum raft ./raft
-COPY --from=quorum rsm ./rsm
-COPY --from=quorum kv ./kv
-COPY --from=quorum ledger ./ledger
-COPY --from=quorum storage ./storage
-COPY --from=quorum cluster ./cluster
-COPY --from=quorum sim ./sim
-COPY --from=quorum simtest ./simtest
-COPY --from=quorum lincheck ./lincheck
-COPY --from=quorum internal ./internal
-COPY --from=quorum cmd ./cmd
-RUN go vet ./ledger ./rsm ./cluster ./cmd/quorum && go test -short ./ledger ./rsm \
- && go build -ldflags="-s -w" -o /out/quorum ./cmd/quorum \
- && mkdir /out/data
-
 WORKDIR /src/settle
 COPY --from=settle go.mod go.sum ./
-# go.sum checks every download; go mod verify cannot check the replaced modules.
-RUN go mod download
+RUN go mod download && go mod verify
+
+# The ledger node, from the quorum module settle requires. -short: the
+# simulations run a tenth of their seeds; the full runs are part of the quorum
+# repository's own tests.
+RUN go vet github.com/Easlkad/quorum/ledger github.com/Easlkad/quorum/rsm \
+      github.com/Easlkad/quorum/cluster github.com/Easlkad/quorum/cmd/quorum \
+ && go test -short github.com/Easlkad/quorum/ledger github.com/Easlkad/quorum/rsm \
+ && go build -ldflags="-s -w" -o /out/quorum github.com/Easlkad/quorum/cmd/quorum \
+ && mkdir /out/data
+
 COPY --from=settle api ./api
 COPY --from=settle bank ./bank
 COPY --from=settle cmd ./cmd

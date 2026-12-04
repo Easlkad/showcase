@@ -1,24 +1,16 @@
-# pulse, the status page, built from the pulse repository next to this one.
-# Build from the showcase repository root:
-#   docker build --build-context conveyor=../conveyor --build-context relay=../relay \
-#     --build-context pulse=../pulse -f cmd/pulsedemo/Dockerfile .
+# pulse, the status page, built from the pulse repository. Build from the
+# showcase repository root:
+#   docker build --build-context pulse=../pulse -f cmd/pulsedemo/Dockerfile .
+# compose.yaml points the context at a tagged GitHub release instead.
 #
-# pulse uses conveyor and relay through local replaces (../conveyor,
-# ../relay), so the three are built side by side. Only go.mod files, Go
-# packages and, from relay, the two packages pulse imports (webhook signing
-# and verification) are copied: notes, scripts and compose files never
-# reach the build.
+# conveyor and relay come from the module versions in pulse's go.mod. Only
+# go.mod files and Go packages are copied: notes, scripts and compose files
+# never reach the build.
 FROM golang:1.27.2-alpine AS build
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-trimpath
-COPY --from=conveyor . /src/conveyor
-WORKDIR /src/relay
-COPY --from=relay go.mod go.sum ./
-COPY --from=relay signing ./signing
-COPY --from=relay verify ./verify
 WORKDIR /src/pulse
 COPY --from=pulse go.mod go.sum ./
-# go.sum checks every download; go mod verify cannot check the replaced modules.
-RUN go mod download
+RUN go mod download && go mod verify
 COPY --from=pulse cmd ./cmd
 COPY --from=pulse internal ./internal
 # Postgres tests skip here (no DATABASE_URL); scripts/verify.sh in the pulse

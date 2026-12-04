@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"conveyor"
+	"github.com/Easlkad/conveyor"
 )
 
 type fakeMonitor struct{}

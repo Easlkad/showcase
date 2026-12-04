@@ -1,19 +1,16 @@
-# relay's public demo ("relay demo"), built from the relay repository next
-# to this one. Build from the showcase repository root:
-#   docker build --build-context conveyor=../conveyor --build-context relay=../relay \
-#     -f cmd/relaydemo/Dockerfile .
+# relay's public demo ("relay demo"), built from the relay repository. Build
+# from the showcase repository root:
+#   docker build --build-context relay=../relay -f cmd/relaydemo/Dockerfile .
+# compose.yaml points the context at a tagged GitHub release instead.
 #
 # Only relay's go.mod, go.sum and Go package directories are copied: its
-# notes, scripts and local compose file never reach the build. relay uses
-# conveyor through a local replace (../conveyor), so it is built in /relay
-# next to /conveyor, which the labcheck build below uses too.
+# notes, scripts and local compose file never reach the build. conveyor comes
+# from the module version in relay's go.mod.
 FROM golang:1.27.2-alpine AS build
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-trimpath
-COPY --from=conveyor . /conveyor
 WORKDIR /relay
 COPY --from=relay go.mod go.sum ./
-# go.sum checks every download; go mod verify cannot check the replaced conveyor.
-RUN go mod download
+RUN go mod download && go mod verify
 COPY --from=relay api ./api
 COPY --from=relay cmd ./cmd
 COPY --from=relay delivery ./delivery

@@ -1,8 +1,7 @@
-# Build: docker build --build-context conveyor=../conveyor .
+# Build: docker build .
 FROM golang:1.27.2-alpine AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-trimpath
-COPY --from=conveyor . /conveyor
 COPY . .
 ARG SOURCE_COMMIT=dev
 RUN go vet . ./internal/site/... && go test ./internal/site/... \

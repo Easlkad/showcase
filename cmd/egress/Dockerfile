@@ -1,9 +1,8 @@
 # Build from the repository root:
-#   docker build --build-context conveyor=../conveyor -f cmd/egress/Dockerfile .
+#   docker build -f cmd/egress/Dockerfile .
 FROM golang:1.27.2-alpine AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-trimpath
-COPY --from=conveyor . /conveyor
 COPY . .
 RUN go vet ./internal/egress ./cmd/egress && go test ./internal/egress \
  && go build -ldflags="-s -w" -o /out/egress ./cmd/egress

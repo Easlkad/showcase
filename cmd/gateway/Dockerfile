@@ -1,23 +1,17 @@
-# The gateway in front of every demo, built from the gateway repository and
-# the throttle library it limits with. Build from the showcase repository root:
-#   docker build --build-context gateway=../gateway --build-context throttle=../throttle \
-#     -f cmd/gateway/Dockerfile .
+# The gateway in front of every demo, built from the gateway repository.
+# Build from the showcase repository root:
+#   docker build --build-context gateway=../gateway -f cmd/gateway/Dockerfile .
+# compose.yaml points the context at a tagged GitHub release instead.
 #
-# gateway's go.mod points at ../throttle with a replace, so both are copied
-# side by side. Only go.mod files, Go packages and the example config (a
-# test parses it) are copied: notes,
-# scripts and throttle's Postgres and Redis stores never reach the build.
-# Neither module needs anything beyond the standard library here.
+# The throttle library it limits with comes from the module version in
+# gateway's go.mod. Only go.mod files, Go packages and the example config (a
+# test parses it) are copied: notes and scripts never reach the build.
 FROM golang:1.27.2-alpine AS build
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-trimpath
-WORKDIR /src/throttle
-COPY --from=throttle go.mod go.sum ./
-COPY --from=throttle *.go ./
-COPY --from=throttle internal ./internal
-COPY --from=throttle throttlehttp ./throttlehttp
-COPY --from=throttle throttletest ./throttletest
 WORKDIR /src/gateway
-COPY --from=gateway go.mod gateway.example.json ./
+COPY --from=gateway go.mod go.sum ./
+RUN go mod download && go mod verify
+COPY --from=gateway gateway.example.json ./
 COPY --from=gateway cmd ./cmd
 COPY --from=gateway internal ./internal
 RUN go vet ./... && go test ./... \

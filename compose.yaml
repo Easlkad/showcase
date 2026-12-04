@@ -1,9 +1,14 @@
 # The whole showcase: the gateway in front, then site, impact, conveyor,
-# jobradar, relay, throttle, quorum, pulse, settle, rush, dedicated Postgres and egress, with
-# their limits and networks. Locally, add compose.local.yaml for an edge
-# proxy that publishes ports (internal networks cannot publish any).
+# relay, throttle, quorum, pulse, settle, rush, dedicated Postgres and egress, with
+# their limits and networks (jobradar runs beside it, see below). Locally,
+# add compose.local.yaml for an edge proxy that publishes ports (internal
+# networks cannot publish any).
 #
 #   docker compose -f compose.yaml -f compose.local.yaml up --build
+#
+# The engines are built from tagged releases of their GitHub repositories
+# (the git URLs in additional_contexts); compose.local.yaml swaps them for the
+# folders next to this repository.
 #
 # Network layout:
 #   lab     internal: no route to the internet, the host or the home network.
@@ -21,7 +26,7 @@ x-hardening: &hardening
 x-quorum-build: &quorum-build
   context: .
   dockerfile: cmd/quorumdemo/Dockerfile
-  additional_contexts: { quorum: ../quorum }
+  additional_contexts: { quorum: "https://github.com/Easlkad/quorum.git#v0.1.0" }
 
 x-quorum-peers: &quorum-peers 1=http://quorum-node1:8080,2=http://quorum-node2:8080,3=http://quorum-node3:8080
 
@@ -49,12 +54,12 @@ x-quorum-node: &quorum-node
 x-settle-build: &settle-build
   context: .
   dockerfile: cmd/settledemo/Dockerfile
-  additional_contexts: { settle: ../settle, conveyor: ../conveyor, relay: ../relay, quorum: ../quorum, throttle: ../throttle }
+  additional_contexts: { settle: "https://github.com/Easlkad/settle.git#v0.1.0" }
 
 x-rush-build: &rush-build
   context: .
   dockerfile: cmd/rushdemo/Dockerfile
-  additional_contexts: { rush: ../rush, conveyor: ../conveyor, relay: ../relay, quorum: ../quorum, throttle: ../throttle }
+  additional_contexts: { rush: "https://github.com/Easlkad/rush.git#v0.1.0" }
 
 x-settle-peers: &settle-peers 1=http://settle-ledger1:8080,2=http://settle-ledger2:8080,3=http://settle-ledger3:8080
 
@@ -94,7 +99,7 @@ services:
     build:
       context: .
       dockerfile: cmd/gateway/Dockerfile
-      additional_contexts: { gateway: ../gateway, throttle: ../throttle }
+      additional_contexts: { gateway: "https://github.com/Easlkad/gateway.git#v0.1.0" }
     networks: [lab]
     environment:
       GOMEMLIMIT: 48MiB
@@ -105,7 +110,7 @@ services:
 
   site:
     <<: *hardening
-    build: { context: ., dockerfile: Dockerfile, additional_contexts: { conveyor: ../conveyor } }
+    build: { context: ., dockerfile: Dockerfile }
     networks: [lab]
     mem_limit: 64m
     cpus: 0.25
@@ -114,7 +119,7 @@ services:
   impact:
     <<: *hardening
     stop_grace_period: 80s
-    build: { context: ., dockerfile: cmd/impactdemo/Dockerfile, additional_contexts: { conveyor: ../conveyor } }
+    build: { context: ., dockerfile: cmd/impactdemo/Dockerfile }
     networks: [lab]
     environment:
       HTTPS_PROXY: http://egress:3128
@@ -140,7 +145,7 @@ services:
 
   conveyor:
     <<: *hardening
-    build: { context: ., dockerfile: cmd/conveyordemo/Dockerfile, additional_contexts: { conveyor: ../conveyor } }
+    build: { context: ., dockerfile: cmd/conveyordemo/Dockerfile }
     networks: [lab]
     environment:
       DATABASE_URL: postgres://showcase:${SHOWCASE_DB_PASSWORD:-local-showcase-only}@postgres:5432/showcase?sslmode=disable&pool_max_conns=4
@@ -150,22 +155,10 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
-  # jobradar's read-only demo: fictional dataset embedded in the binary,
-  # in-memory database, no LLM, no fetching, nothing written. Needs no
-  # network beyond the lab, no volume and no tmpfs.
-  jobradar:
-    <<: *hardening
-    build:
-      context: .
-      dockerfile: cmd/jobradardemo/Dockerfile
-      additional_contexts: { conveyor: ../conveyor, jobradar: ../jobradar }
-    networks: [lab]
-    environment:
-      SITE_URL: ${SITE_URL:-https://lab.easlkad.live}
-      GOMEMLIMIT: 48MiB
-    mem_limit: 64m
-    cpus: 0.25
-    pids_limit: 64
+  # jobradar's read-only demo is not here: its repository is private, so it
+  # is deployed on its own from compose.demo.yaml in that repository, on
+  # this stack's lab network, where the gateway reaches it as jobradar:8080.
+  # Locally, compose.local.yaml adds it to this stack.
 
   # relay's webhook delivery demo: worker, dashboard and five demo receivers
   # in one process. The receivers listen on 127.0.0.1 inside the container;
@@ -179,7 +172,7 @@ services:
     build:
       context: .
       dockerfile: cmd/relaydemo/Dockerfile
-      additional_contexts: { conveyor: ../conveyor, relay: ../relay }
+      additional_contexts: { relay: "https://github.com/Easlkad/relay.git#v0.1.0" }
     networks: [lab]
     command: [-api-addr, ":8090", -pulse, "http://pulse:9088/hooks/relay"]
     environment:
@@ -233,7 +226,7 @@ services:
     build:
       context: .
       dockerfile: cmd/pulsedemo/Dockerfile
-      additional_contexts: { conveyor: ../conveyor, relay: ../relay, pulse: ../pulse }
+      additional_contexts: { pulse: "https://github.com/Easlkad/pulse.git#v0.1.0" }
     networks: [lab]
     environment:
       DATABASE_URL: postgres://pulse:${PULSE_DB_PASSWORD:-local-pulse-only}@postgres:5432/showcase?sslmode=disable&search_path=pulse&pool_max_conns=6
@@ -286,7 +279,7 @@ services:
     build:
       context: .
       dockerfile: cmd/throttledemo/Dockerfile
-      additional_contexts: { throttle: ../throttle }
+      additional_contexts: { throttle: "https://github.com/Easlkad/throttle.git#v0.1.0" }
     networks: [lab]
     environment:
       SITE_URL: ${SITE_URL:-https://lab.easlkad.live}
@@ -538,7 +531,7 @@ services:
 
   egress:
     <<: *hardening
-    build: { context: ., dockerfile: cmd/egress/Dockerfile, additional_contexts: { conveyor: ../conveyor } }
+    build: { context: ., dockerfile: cmd/egress/Dockerfile }
     networks: [lab, egress]
     environment:
       EGRESS_ALLOW: github.com,api.github.com

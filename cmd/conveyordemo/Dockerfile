@@ -1,7 +1,6 @@
 FROM golang:1.27.2-alpine AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-trimpath
-COPY --from=conveyor . /conveyor
 COPY . .
 RUN go build -ldflags="-s -w" -o /out/conveyordemo ./cmd/conveyordemo
 
