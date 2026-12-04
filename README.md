@@ -30,6 +30,7 @@ nginx standing in for Traefik. Like Traefik, it sends everything to the
 gateway, which routes by port locally and by Host in production:
 
 ```sh
+docker network create --internal showcase-lab   # once; lives outside compose
 docker compose -f compose.yaml -f compose.local.yaml up --build
 # site :8080, impact :8081, conveyor dashboard :8082, jobradar demo :8083,
 # relay demo :8084, throttle demo :8085, quorum demo :8086, gateway panel :8087,
@@ -461,7 +462,17 @@ pids), read-only root filesystems, dropped capabilities and networks.
 Traffic arrives through a Cloudflare Tunnel and Traefik, which routes every
 lab domain to `gateway:8080`: `lab`, `impact`, `conveyor`, `jobradar`,
 `relay`, `throttle`, `quorum`, `gateway`, `status`, `settle` and `rush` `.easlkad.live`. No demo has a
-domain of its own any more; the gateway picks the demo by Host. Set
+domain of its own any more; the gateway picks the demo by Host.
+
+The routing is in the gateway's own Traefik labels, and Coolify deploys the
+file raw (as-is), with no domains set there. In its normal mode Coolify
+attaches a network of its own, which is not internal, to every service: the
+first deploy did, and every demo could reach the internet, the host's
+database ports and Coolify's panel. Raw mode leaves the networks as
+written. `showcase-lab` is created once outside compose with
+`docker network create --internal showcase-lab`, and the proxy is attached
+to it in Coolify's proxy configuration, so Traefik reaches the gateway over
+the lab network only. Set
 `RELAY_DB_PASSWORD` (the relay role's password) next to `SHOWCASE_DB_PASSWORD`,
 and `QUORUM_TOKEN` (shared by the quorum nodes, supervisors and page). For
 pulse: `PULSE_DB_PASSWORD`, `RELAY_API_KEY` (pulse publishes to relay with it)

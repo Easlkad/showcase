@@ -14,7 +14,15 @@
 #   lab     internal: no route to the internet, the host or the home network.
 #           Every service is here; the edge proxy (Traefik) joins it and
 #           routes every lab domain to the gateway, which routes by Host.
+#           Created once outside compose, so it outlives the stack and the
+#           proxy can join it for good:
+#             docker network create --internal showcase-lab
 #   egress  normal bridge: only the egress proxy, which tunnels to github.com.
+#
+# In Coolify this file is deployed raw (as-is): Coolify's normal mode adds
+# its own non-internal network to every service, which would undo the lab's
+# isolation. So the gateway carries its own Traefik labels below, and no
+# domain is set in Coolify.
 name: showcase
 
 x-hardening: &hardening
@@ -101,6 +109,22 @@ services:
       dockerfile: cmd/gateway/Dockerfile
       additional_contexts: { gateway: "https://github.com/Easlkad/gateway.git#v0.1.0" }
     networks: [lab]
+    # The only service Traefik routes to: every lab domain, over the lab
+    # network (the proxy is attached to it). http redirects to https.
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: showcase-lab
+      traefik.http.middlewares.showcase-lab-https.redirectscheme.scheme: https
+      traefik.http.services.showcase-lab.loadbalancer.server.port: "8080"
+      traefik.http.routers.showcase-lab-http.entrypoints: http
+      traefik.http.routers.showcase-lab-http.rule: &lab-hosts Host(`lab.easlkad.live`) || Host(`impact.easlkad.live`) || Host(`conveyor.easlkad.live`) || Host(`jobradar.easlkad.live`) || Host(`relay.easlkad.live`) || Host(`throttle.easlkad.live`) || Host(`quorum.easlkad.live`) || Host(`gateway.easlkad.live`) || Host(`status.easlkad.live`) || Host(`settle.easlkad.live`) || Host(`rush.easlkad.live`)
+      traefik.http.routers.showcase-lab-http.middlewares: showcase-lab-https
+      traefik.http.routers.showcase-lab-http.service: showcase-lab
+      traefik.http.routers.showcase-lab.entrypoints: https
+      traefik.http.routers.showcase-lab.rule: *lab-hosts
+      traefik.http.routers.showcase-lab.tls: "true"
+      traefik.http.routers.showcase-lab.tls.certresolver: letsencrypt
+      traefik.http.routers.showcase-lab.service: showcase-lab
     environment:
       GOMEMLIMIT: 48MiB
     stop_grace_period: 25s
@@ -540,9 +564,10 @@ services:
     pids_limit: 64
 
 networks:
+  # Internal, created once outside compose (see the top of this file).
   lab:
     name: showcase-lab
-    internal: true
+    external: true
   egress:
     name: showcase-egress
 

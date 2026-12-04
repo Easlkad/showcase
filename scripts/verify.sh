@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# The lab network lives outside compose (internal, created once; see compose.yaml).
+docker network inspect showcase-lab >/dev/null 2>&1 || docker network create --internal showcase-lab
+[ "$(docker network inspect -f "{{.Internal}}" showcase-lab)" = true ] || { echo "showcase-lab is not internal"; exit 1; }
 docker compose -f compose.yaml -f compose.local.yaml up -d --build --wait
 # Ensure nginx loads edits to its bind-mounted configuration as well.
 docker compose -f compose.yaml -f compose.local.yaml restart edge
