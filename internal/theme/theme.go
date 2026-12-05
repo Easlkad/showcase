@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-//go:embed style.css demo.css htmx.min.js favicon.svg
+//go:embed style.css demo.css htmx.min.js favicon.svg og.png
 var files embed.FS
 
 // Static serves the shared CSS, htmx and favicon with a one-day cache. Mount it
