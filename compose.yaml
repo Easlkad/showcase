@@ -23,7 +23,11 @@
 # its own non-internal network to every service, which would undo the lab's
 # isolation. So the gateway carries its own Traefik labels below, and no
 # domain is set in Coolify.
-name: showcase
+#
+# No top-level `name:`: raw Coolify builds with --project-name <uuid> but
+# runs `up` without it, so a fixed name makes `up` look for images under a
+# different name and try to rebuild without the sources. Without it, the
+# project name is the folder name: <uuid> on Coolify, `showcase` locally.
 
 x-hardening: &hardening
   read_only: true
