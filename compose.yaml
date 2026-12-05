@@ -46,7 +46,8 @@ x-quorum-peers: &quorum-peers 1=http://quorum-node1:8080,2=http://quorum-node2:8
 # limits (two processes, GOMEMLIMIT applies to each).
 x-quorum-node: &quorum-node
   <<: *hardening
-  build: *quorum-build
+  image: showcase-quorum
+  pull_policy: never   # built by the quorum service
   entrypoint: [/quorum]
   networks: [lab]
   environment:
@@ -82,7 +83,8 @@ x-settle-peers: &settle-peers 1=http://settle-ledger1:8080,2=http://settle-ledge
 # payment: 100 sessions of 50 payments fit in its 64 MiB.
 x-settle-ledger: &settle-ledger
   <<: *hardening
-  build: *settle-build
+  image: showcase-settle
+  pull_policy: never   # built by the settle service
   entrypoint: [/quorum]
   networks: [lab]
   environment:
@@ -108,6 +110,7 @@ services:
   # IP header is trusted only from private addresses: the edge proxy.
   gateway:
     <<: *hardening
+    image: showcase-gateway
     build:
       context: .
       dockerfile: cmd/gateway/Dockerfile
@@ -140,6 +143,7 @@ services:
 
   site:
     <<: *hardening
+    image: showcase-site
     build: { context: ., dockerfile: Dockerfile }
     networks: [lab]
     mem_limit: 64m
@@ -149,6 +153,7 @@ services:
   impact:
     <<: *hardening
     stop_grace_period: 80s
+    image: showcase-impact
     build: { context: ., dockerfile: cmd/impactdemo/Dockerfile }
     networks: [lab]
     environment:
@@ -175,6 +180,7 @@ services:
 
   conveyor:
     <<: *hardening
+    image: showcase-conveyor
     build: { context: ., dockerfile: cmd/conveyordemo/Dockerfile }
     networks: [lab]
     environment:
@@ -199,6 +205,7 @@ services:
   # to pulse's receiver on :9088, signed with the secret both share.
   relay:
     <<: *hardening
+    image: showcase-relay
     build:
       context: .
       dockerfile: cmd/relaydemo/Dockerfile
@@ -253,6 +260,7 @@ services:
   # button asks the gateway to break its canary; it touches no real demo.
   pulse:
     <<: *hardening
+    image: showcase-pulse
     build:
       context: .
       dockerfile: cmd/pulsedemo/Dockerfile
@@ -306,6 +314,7 @@ services:
   # lab network means the gateway.
   throttle:
     <<: *hardening
+    image: showcase-throttle
     build:
       context: .
       dockerfile: cmd/throttledemo/Dockerfile
@@ -340,6 +349,7 @@ services:
 
   quorum:
     <<: *hardening
+    image: showcase-quorum
     build: *quorum-build
     networks: [lab]
     environment:
@@ -365,6 +375,7 @@ services:
   # and the API are routed, through the gateway, which limits each API key.
   settle:
     <<: *hardening
+    image: showcase-settle
     build: *settle-build
     networks: [lab]
     command:
@@ -452,6 +463,7 @@ services:
   # Only the panel and the API are routed, through the gateway.
   rush:
     <<: *hardening
+    image: showcase-rush
     build: *rush-build
     networks: [lab]
     command:
@@ -491,7 +503,8 @@ services:
   # visitor, but directly on the lab network; nothing routes to this.
   rush-load:
     <<: *hardening
-    build: *rush-build
+    image: showcase-rush
+    pull_policy: never   # built by the rush service
     entrypoint: [/rush-load]
     command: [-serve, ":8080", -url, "http://rush:8080"]
     networks: [lab]
@@ -561,6 +574,7 @@ services:
 
   egress:
     <<: *hardening
+    image: showcase-egress
     build: { context: ., dockerfile: cmd/egress/Dockerfile }
     networks: [lab, egress]
     environment:

@@ -78,21 +78,14 @@ services:
     build: *quorum-local
     environment:
       SITE_URL: http://localhost:8080
-  quorum-node1: { build: *quorum-local }
-  quorum-node2: { build: *quorum-local }
-  quorum-node3: { build: *quorum-local }
   settle:
     build: *settle-local
     environment:
       SITE_URL: http://localhost:8080
-  settle-ledger1: { build: *settle-local }
-  settle-ledger2: { build: *settle-local }
-  settle-ledger3: { build: *settle-local }
   rush:
     build: *rush-local
     environment:
       SITE_URL: http://localhost:8080
-  rush-load: { build: *rush-local }
   impact:
     environment:
       SITE_URL: http://localhost:8080
