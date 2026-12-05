@@ -111,20 +111,22 @@ services:
     networks: [lab]
     # The only service Traefik routes to: every lab domain, over the lab
     # network (the proxy is attached to it). http redirects to https.
+    # List form, not a map: Coolify appends its own labels as list items, and
+    # a map mixed with list items fails ("non-string key in labels").
     labels:
-      traefik.enable: "true"
-      traefik.docker.network: showcase-lab
-      traefik.http.middlewares.showcase-lab-https.redirectscheme.scheme: https
-      traefik.http.services.showcase-lab.loadbalancer.server.port: "8080"
-      traefik.http.routers.showcase-lab-http.entrypoints: http
-      traefik.http.routers.showcase-lab-http.rule: &lab-hosts Host(`lab.easlkad.live`) || Host(`impact.easlkad.live`) || Host(`conveyor.easlkad.live`) || Host(`jobradar.easlkad.live`) || Host(`relay.easlkad.live`) || Host(`throttle.easlkad.live`) || Host(`quorum.easlkad.live`) || Host(`gateway.easlkad.live`) || Host(`status.easlkad.live`) || Host(`settle.easlkad.live`) || Host(`rush.easlkad.live`)
-      traefik.http.routers.showcase-lab-http.middlewares: showcase-lab-https
-      traefik.http.routers.showcase-lab-http.service: showcase-lab
-      traefik.http.routers.showcase-lab.entrypoints: https
-      traefik.http.routers.showcase-lab.rule: *lab-hosts
-      traefik.http.routers.showcase-lab.tls: "true"
-      traefik.http.routers.showcase-lab.tls.certresolver: letsencrypt
-      traefik.http.routers.showcase-lab.service: showcase-lab
+      - "traefik.enable=true"
+      - "traefik.docker.network=showcase-lab"
+      - "traefik.http.middlewares.showcase-lab-https.redirectscheme.scheme=https"
+      - "traefik.http.services.showcase-lab.loadbalancer.server.port=8080"
+      - "traefik.http.routers.showcase-lab-http.entrypoints=http"
+      - "traefik.http.routers.showcase-lab-http.rule=Host(`lab.easlkad.live`) || Host(`impact.easlkad.live`) || Host(`conveyor.easlkad.live`) || Host(`jobradar.easlkad.live`) || Host(`relay.easlkad.live`) || Host(`throttle.easlkad.live`) || Host(`quorum.easlkad.live`) || Host(`gateway.easlkad.live`) || Host(`status.easlkad.live`) || Host(`settle.easlkad.live`) || Host(`rush.easlkad.live`)"
+      - "traefik.http.routers.showcase-lab-http.middlewares=showcase-lab-https"
+      - "traefik.http.routers.showcase-lab-http.service=showcase-lab"
+      - "traefik.http.routers.showcase-lab.entrypoints=https"
+      - "traefik.http.routers.showcase-lab.rule=Host(`lab.easlkad.live`) || Host(`impact.easlkad.live`) || Host(`conveyor.easlkad.live`) || Host(`jobradar.easlkad.live`) || Host(`relay.easlkad.live`) || Host(`throttle.easlkad.live`) || Host(`quorum.easlkad.live`) || Host(`gateway.easlkad.live`) || Host(`status.easlkad.live`) || Host(`settle.easlkad.live`) || Host(`rush.easlkad.live`)"
+      - "traefik.http.routers.showcase-lab.tls=true"
+      - "traefik.http.routers.showcase-lab.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.showcase-lab.service=showcase-lab"
     environment:
       GOMEMLIMIT: 48MiB
     stop_grace_period: 25s
