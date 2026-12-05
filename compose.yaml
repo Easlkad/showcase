@@ -109,6 +109,7 @@ services:
   # /healthz) is on the lab network only; nothing routes to it. The client
   # IP header is trusted only from private addresses: the edge proxy.
   gateway:
+    container_name: showcase-gateway
     <<: *hardening
     image: showcase-gateway
     build:
@@ -142,6 +143,7 @@ services:
     pids_limit: 64
 
   site:
+    container_name: showcase-site
     <<: *hardening
     image: showcase-site
     build: { context: ., dockerfile: Dockerfile }
@@ -151,6 +153,7 @@ services:
     pids_limit: 64
 
   impact:
+    container_name: showcase-impact
     <<: *hardening
     stop_grace_period: 80s
     image: showcase-impact
@@ -179,6 +182,7 @@ services:
       postgres: { condition: service_healthy }
 
   conveyor:
+    container_name: showcase-conveyor
     <<: *hardening
     image: showcase-conveyor
     build: { context: ., dockerfile: cmd/conveyordemo/Dockerfile }
@@ -204,6 +208,7 @@ services:
   # :8090 (lab network only, nothing routes to it), and relay delivers them
   # to pulse's receiver on :9088, signed with the secret both share.
   relay:
+    container_name: showcase-relay
     <<: *hardening
     image: showcase-relay
     build:
@@ -228,6 +233,7 @@ services:
   # One-shot: creates or updates the relay role (no superuser, at most ten
   # connections) and its own schema, then exits. Safe to run on every deploy.
   relay-db:
+    container_name: showcase-relay-db
     <<: *hardening
     image: postgres:18.6-alpine
     restart: "no"
@@ -259,6 +265,7 @@ services:
   # (lab network only; the gateway routes to :8080 alone). The page's canary
   # button asks the gateway to break its canary; it touches no real demo.
   pulse:
+    container_name: showcase-pulse
     <<: *hardening
     image: showcase-pulse
     build:
@@ -282,6 +289,7 @@ services:
   # One-shot, like relay-db: the pulse role (at most ten connections) and
   # its own schema, which also holds pulse's conveyor tables.
   pulse-db:
+    container_name: showcase-pulse-db
     <<: *hardening
     image: postgres:18.6-alpine
     restart: "no"
@@ -313,6 +321,7 @@ services:
   # header is trusted only from private addresses, which on the internal
   # lab network means the gateway.
   throttle:
+    container_name: showcase-throttle
     <<: *hardening
     image: showcase-throttle
     build:
@@ -335,19 +344,23 @@ services:
   # restarts it from its own volume. Nodes and supervisors are reachable only
   # on the lab network; the edge routes to the page alone.
   quorum-node1:
+    container_name: showcase-quorum-node1
     <<: *quorum-node
     command: [supervise, -admin, ":8081", --, -id, "1", -peers, *quorum-peers, -listen, ":8080", -data, /data]
     volumes: [quorum-node1:/data]
   quorum-node2:
+    container_name: showcase-quorum-node2
     <<: *quorum-node
     command: [supervise, -admin, ":8081", --, -id, "2", -peers, *quorum-peers, -listen, ":8080", -data, /data]
     volumes: [quorum-node2:/data]
   quorum-node3:
+    container_name: showcase-quorum-node3
     <<: *quorum-node
     command: [supervise, -admin, ":8081", --, -id, "3", -peers, *quorum-peers, -listen, ":8080", -data, /data]
     volumes: [quorum-node3:/data]
 
   quorum:
+    container_name: showcase-quorum
     <<: *hardening
     image: showcase-quorum
     build: *quorum-build
@@ -374,6 +387,7 @@ services:
   # through the supervisors (shared token, no Docker socket). Only the panel
   # and the API are routed, through the gateway, which limits each API key.
   settle:
+    container_name: showcase-settle
     <<: *hardening
     image: showcase-settle
     build: *settle-build
@@ -415,6 +429,7 @@ services:
   # the pool of six, two dedicated ones each for settle's conveyor client and
   # relay's, and two to spare.
   settle-db:
+    container_name: showcase-settle-db
     <<: *hardening
     image: postgres:18.6-alpine
     restart: "no"
@@ -441,14 +456,17 @@ services:
       postgres: { condition: service_healthy }
 
   settle-ledger1:
+    container_name: showcase-settle-ledger1
     <<: *settle-ledger
     command: [supervise, -admin, ":8081", --, -id, "1", -peers, *settle-peers, -listen, ":8080", -data, /data, -service, ledger]
     volumes: [settle-ledger1:/data]
   settle-ledger2:
+    container_name: showcase-settle-ledger2
     <<: *settle-ledger
     command: [supervise, -admin, ":8081", --, -id, "2", -peers, *settle-peers, -listen, ":8080", -data, /data, -service, ledger]
     volumes: [settle-ledger2:/data]
   settle-ledger3:
+    container_name: showcase-settle-ledger3
     <<: *settle-ledger
     command: [supervise, -admin, ":8081", --, -id, "3", -peers, *settle-peers, -listen, ":8080", -data, /data, -service, ledger]
     volumes: [settle-ledger3:/data]
@@ -462,6 +480,7 @@ services:
   # conveyor's live in the rush schema, reachable only by the rush role.
   # Only the panel and the API are routed, through the gateway.
   rush:
+    container_name: showcase-rush
     <<: *hardening
     image: showcase-rush
     build: *rush-build
@@ -502,6 +521,7 @@ services:
   # asks (a visitor started a sale). They use rush's public API like a
   # visitor, but directly on the lab network; nothing routes to this.
   rush-load:
+    container_name: showcase-rush-load
     <<: *hardening
     image: showcase-rush
     pull_policy: never   # built by the rush service
@@ -521,6 +541,7 @@ services:
   # of twenty, two for the waiting room's rate limit, two for conveyor's
   # client.
   rush-db:
+    container_name: showcase-rush-db
     <<: *hardening
     image: postgres:18.6-alpine
     restart: "no"
@@ -547,6 +568,7 @@ services:
       postgres: { condition: service_healthy }
 
   postgres:
+    container_name: showcase-postgres
     <<: *hardening
     image: postgres:18.6-alpine
     networks: [lab]
@@ -573,6 +595,7 @@ services:
       retries: 10
 
   egress:
+    container_name: showcase-egress
     <<: *hardening
     image: showcase-egress
     build: { context: ., dockerfile: cmd/egress/Dockerfile }

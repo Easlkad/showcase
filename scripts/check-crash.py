@@ -11,7 +11,7 @@ BASE = "http://127.0.0.1:8082"
 
 def sql(query):
     return subprocess.check_output([
-        "docker", "exec", "showcase-postgres-1", "psql", "-U", "showcase",
+        "docker", "exec", "showcase-postgres", "psql", "-U", "showcase",
         "-d", "showcase", "-Atc", query,
     ], text=True).strip()
 
